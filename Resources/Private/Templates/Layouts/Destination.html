@@ -1,0 +1,53 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+<div class="nova-publishing-app">
+    <f:render partial="Header" arguments="{title: 'Layout setup'}" />
+    <f:render partial="Steps" arguments="{step: step}" />
+
+    <form class="nova-panel nova-form" method="post" action="{f:be.uri(route: 'nova_layouts', parameters: {action: 'design'})}">
+        <h2>What will NOVA create here?</h2>
+
+        <label for="nova-site">TYPO3 site</label>
+        <select id="nova-site" name="site" required>
+            <f:for each="{sites}" key="id" as="label">
+                <option value="{id}" {f:if(condition: '{current.site} == {id}', then: 'selected')}>{label}</option>
+            </f:for>
+        </select>
+
+        <label for="nova-type">NOVA content type</label>
+        <select id="nova-type" name="type" required>
+            <f:for each="{novaTypes}" key="id" as="label">
+                <option value="{id}">{label}</option>
+            </f:for>
+        </select>
+        <p class="nova-help">The layout becomes the default for this NOVA type on this site.</p>
+
+        <fieldset class="nova-choice">
+            <legend>Destination</legend>
+            <label class="nova-choice__item">
+                <input type="radio" name="destination" value="news" checked />
+                <span><strong>News article (EXT:news)</strong><br>
+                Example: a NOVA Informative article becomes a news record in your news folder, with its teaser, text, image, author and categories.</span>
+            </label>
+            <label class="nova-choice__item">
+                <input type="radio" name="destination" value="page" />
+                <span><strong>Page with content elements</strong><br>
+                Example: a NOVA Service text becomes a new page built like an existing service page: same elements, NOVA fills the headline, intro and body.</span>
+            </label>
+        </fieldset>
+
+        <fieldset class="nova-choice">
+            <legend>Approach</legend>
+            <label class="nova-choice__item">
+                <input type="radio" name="approach" value="fill" checked />
+                <span><strong>Fill an existing layout</strong><br>Pick an existing article or page; NOVA fills the fields you choose and keeps the rest.</span>
+            </label>
+        </fieldset>
+
+        <p><button class="nova-button nova-button--primary" type="submit">Continue</button>
+        <a class="nova-link" href="{f:be.uri(route: 'nova_layouts')}">Cancel</a></p>
+    </form>
+</div>
+</f:section>
+</html>

@@ -1,0 +1,14 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<header class="site-header">
+    <a class="site-brand" href="/">Muster Reinigung GmbH</a>
+    <nav>
+        <f:for each="{mainMenu}" as="item">
+            <a href="{item.link}" class="{f:if(condition: item.active, then: 'active')}">{item.title}</a>
+        </f:for>
+    </nav>
+</header>
+<main class="site-main">
+    <f:cObject typoscriptObjectPath="styles.content.get" />
+</main>
+<footer class="site-footer">Demo-Website für den NOVA TYPO3 PoC</footer>
+</html>

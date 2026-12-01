@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace InSpace\NovaPublishing\Api;
+
+use InSpace\NovaPublishing\Connection\Connection;
+use Psr\Http\Message\ResponseInterface;
+use TYPO3\CMS\Core\Http\RequestFactory;
+
+/**
+ * Thin client for the posting-service external API.
+ *
+ * Rules: bearer token server-side only; 60 req/min per token, respect Retry-After on 429;
+ * keep raw response bytes for snapshot ETag checks; never follow redirects.
+ */
+final class PostingClient
+{
+    public const PLUGIN_VERSION = 'typo3-0.1.0';
+
+    public function __construct(private readonly RequestFactory $requestFactory) {}
+
+    /** GET /v1/sites/{site}/deliveries */
+    public function listDeliveries(Connection $connection, ?string $cursor, int $limit = 100): ResponseInterface
+    {
+        $query = ['limit' => max(1, min(100, $limit))];
+        if ($cursor !== null) {
+            $query['cursor'] = $cursor;
+        }
+        return $this->request($connection, 'GET', '/deliveries?' . http_build_query($query));
+    }
+
+    /** GET /v1/sites/{site}/deliveries/{id}. Callers must read the body bytes once and keep them. */
+    public function fetchDelivery(Connection $connection, string $deliveryId): ResponseInterface
+    {
+        return $this->request($connection, 'GET', '/deliveries/' . rawurlencode($deliveryId));
+    }
+
+    /** POST /v1/sites/{site}/deliveries/{id}/events with the exact persisted body. */
+    public function postEvent(Connection $connection, string $deliveryId, string $persistedBody): ResponseInterface
+    {
+        return $this->request($connection, 'POST', '/deliveries/' . rawurlencode($deliveryId) . '/events', $persistedBody);
+    }
+
+    /**
+     * Template + default endpoints for layout synchronization (phase 1).
+     * POST /templates, PUT /templates/{id} with If-Match: "<revision>", PUT /template-defaults.
+     */
+    public function siteRequest(Connection $connection, string $method, string $suffix, ?string $jsonBody = null, array $headers = []): ResponseInterface
+    {
+        return $this->request($connection, $method, $suffix, $jsonBody, $headers);
+    }
+
+    private function request(Connection $connection, string $method, string $suffix, ?string $body = null, array $headers = []): ResponseInterface
+    {
+        $url = $connection->baseUrl . '/v1/sites/' . rawurlencode($connection->novaSiteId) . $suffix;
+        $options = [
+            'headers' => $headers + [
+                'Authorization' => 'Bearer ' . $connection->token,
+                'Accept' => 'application/json',
+                'X-Nova-Plugin-Version' => self::PLUGIN_VERSION,
+            ],
+            'allow_redirects' => false,
+            'http_errors' => false,
+            'timeout' => 20,
+        ];
+        if ($body !== null) {
+            $options['headers']['Content-Type'] = 'application/json';
+            $options['body'] = $body;
+        }
+        return $this->requestFactory->request($url, $method, $options);
+    }
+}

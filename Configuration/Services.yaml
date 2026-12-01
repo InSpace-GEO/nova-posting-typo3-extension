@@ -1,0 +1,23 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  InSpace\NovaPublishing\:
+    resource: '../Classes/*'
+
+  # Backend module controllers are fetched from the container by the router.
+  InSpace\NovaPublishing\Controller\:
+    resource: '../Classes/Controller/*'
+    public: true
+
+  InSpace\NovaPublishing\Webhook\ReadyWebhookMiddleware:
+    public: true
+
+  InSpace\NovaPublishing\Command\RunDeliveriesCommand:
+    tags:
+      - name: console.command
+        command: 'nova:deliveries:run'
+        description: 'Drain NOVA wakes: discover, fetch, publish and report deliveries.'
+        schedulable: true

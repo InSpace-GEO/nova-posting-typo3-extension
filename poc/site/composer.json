@@ -1,0 +1,9 @@
+{
+    "name": "inspace/nova-poc-site",
+    "description": "PoC site package: rendering, demo content and connection seed for the NOVA TYPO3 PoC.",
+    "type": "typo3-cms-extension",
+    "license": "proprietary",
+    "require": { "typo3/cms-core": "^13.4", "georgringer/news": "^12.3", "inspace/nova-typo3": "@dev" },
+    "autoload": { "psr-4": { "InSpace\\NovaPocSite\\": "Classes/" } },
+    "extra": { "typo3/cms": { "extension-key": "nova_poc_site" } }
+}

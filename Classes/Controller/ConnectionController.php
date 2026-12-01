@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace InSpace\NovaPublishing\Controller;
+
+use InSpace\NovaPublishing\Connection\ConnectionRepository;
+use InSpace\NovaPublishing\Delivery\DeliveryRunner;
+use InSpace\NovaPublishing\Webhook\ReadyWebhookMiddleware;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Http\RedirectResponse;
+use TYPO3\CMS\Core\Messaging\FlashMessage;
+use TYPO3\CMS\Core\Messaging\FlashMessageService;
+use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Core\Site\SiteFinder;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+
+/**
+ * NOVA → NOVA connection (standard §6): per TYPO3 site the service URL, NOVA site ID,
+ * masked secrets, ready webhook URL, posting user and publication policy; plus the
+ * local Delivery log and "Check for pending deliveries".
+ */
+final class ConnectionController
+{
+    public function __construct(
+        private readonly ModuleTemplateFactory $moduleTemplateFactory,
+        private readonly ConnectionRepository $connections,
+        private readonly ConnectionPool $connectionPool,
+        private readonly SiteFinder $siteFinder,
+        private readonly PageRenderer $pageRenderer,
+        private readonly DeliveryRunner $runner,
+        private readonly UriBuilder $uriBuilder,
+        private readonly FlashMessageService $flashMessages,
+    ) {}
+
+    public function indexAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $params = array_merge($request->getQueryParams(), (array)$request->getParsedBody());
+        try {
+            if (($params['action'] ?? '') === 'save' && $request->getMethod() === 'POST') {
+                $this->siteFinder->getSiteByIdentifier((string)$params['typo3_site']);
+                $this->connections->save($params);
+                $this->flash('Connection saved. Stored secrets were kept where the fields were left blank.', ContextualFeedbackSeverity::OK);
+                return $this->redirect();
+            }
+            if (($params['action'] ?? '') === 'run' && $request->getMethod() === 'POST') {
+                $connection = $this->connections->findByUid((int)$params['connection']) ?? throw new \RuntimeException('Unknown connection.');
+                $log = $this->runner->run($connection, true);
+                $this->flash(implode(' ', $log) ?: 'Checked. Nothing new.', ContextualFeedbackSeverity::INFO);
+                return $this->redirect();
+            }
+        } catch (\Throwable $e) {
+            $this->flash($e->getMessage(), ContextualFeedbackSeverity::ERROR);
+            return $this->redirect();
+        }
+
+        $this->pageRenderer->addCssFile('EXT:nova_publishing/Resources/Public/Css/nova-brand.css');
+        $sites = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            $connection = $this->connections->findByTypo3Site($site->getIdentifier());
+            $sites[] = [
+                'identifier' => $site->getIdentifier(),
+                'base' => (string)$site->getBase(),
+                'webhookUrl' => rtrim((string)$site->getBase(), '/') . ReadyWebhookMiddleware::PATH_SUFFIX,
+                'connection' => $connection,
+                'complete' => $connection?->isComplete() ?? false,
+                'maskedToken' => $connection?->maskedToken() ?? '',
+                'hasSecret' => ($connection?->webhookSecret ?? '') !== '',
+            ];
+        }
+
+        $view = $this->moduleTemplateFactory->create($request);
+        $view->setTitle('NOVA', 'NOVA connection');
+        $view->assignMultiple([
+            'sites' => $sites,
+            'users' => $this->postingUsers(),
+            'deliveryLog' => $this->deliveryLog(),
+        ]);
+        return $view->renderResponse('Connection/Index');
+    }
+
+    /** @return array<int, string> */
+    private function postingUsers(): array
+    {
+        $users = [];
+        $rows = $this->connectionPool->getConnectionForTable('be_users')
+            ->select(['uid', 'username', 'realName', 'admin'], 'be_users', ['disable' => 0, 'deleted' => 0], [], ['username' => 'ASC'])->fetchAllAssociative();
+        foreach ($rows as $row) {
+            if (str_starts_with((string)$row['username'], '_cli_')) {
+                continue;
+            }
+            $users[(int)$row['uid']] = $row['username'] . ($row['realName'] ? ' (' . $row['realName'] . ')' : '') . ($row['admin'] ? ' · admin' : '');
+        }
+        return $users;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function deliveryLog(): array
+    {
+        $jobs = $this->connectionPool->getConnectionForTable('tx_novapublishing_job')
+            ->select(['uid', 'delivery_id', 'state', 'native_ref', 'last_error', 'created', 'attempt_id', 'raw_snapshot'], 'tx_novapublishing_job', [], [], ['uid' => 'DESC'], 30)
+            ->fetchAllAssociative();
+        foreach ($jobs as &$job) {
+            $snapshot = json_decode((string)$job['raw_snapshot'], true) ?: [];
+            $job['intendedUrl'] = $snapshot['url'] ?? '';
+            $job['requested'] = $snapshot['publication_status'] ?? '';
+            $job['template'] = isset($snapshot['configuration']['name']) ? $snapshot['configuration']['name'] . ' r' . $snapshot['configuration']['revision'] : ($snapshot ? 'none' : '');
+            unset($job['raw_snapshot']);
+            $job['events'] = $this->connectionPool->getConnectionForTable('tx_novapublishing_event')
+                ->select(['kind', 'status', 'attempts'], 'tx_novapublishing_event', ['job' => $job['uid']], [], ['uid' => 'ASC'])->fetchAllAssociative();
+        }
+        return $jobs;
+    }
+
+    private function redirect(): ResponseInterface
+    {
+        return new RedirectResponse((string)$this->uriBuilder->buildUriFromRoute('nova_connection'));
+    }
+
+    private function flash(string $message, ContextualFeedbackSeverity $severity): void
+    {
+        $this->flashMessages->getMessageQueueByIdentifier()->enqueue(new FlashMessage($message, '', $severity, true));
+    }
+}

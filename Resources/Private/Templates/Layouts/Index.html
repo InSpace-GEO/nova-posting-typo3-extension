@@ -1,0 +1,45 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+<div class="nova-publishing-app">
+    <f:render partial="Header" arguments="{title: 'Layouts'}" />
+
+    <section class="nova-panel">
+        <div class="nova-panel__head">
+            <h2>Saved layouts</h2>
+            <a class="nova-button nova-button--primary" href="{f:be.uri(route: 'nova_layouts', parameters: {action: 'destination'})}">Start a layout</a>
+        </div>
+        <f:if condition="{layouts}">
+            <f:then>
+                <table class="nova-table">
+                    <thead><tr><th>Layout</th><th>Destination</th><th>Example</th><th>NOVA type</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                    <f:for each="{layouts}" as="layout">
+                        <tr>
+                            <td><strong>{layout.name}</strong><br><small class="nova-muted">{layout.typo3_site}</small></td>
+                            <td>{layout.destinationLabel}</td>
+                            <td>{layout.example}</td>
+                            <td>{layout.nova_page_type}</td>
+                            <td>
+                                <f:if condition="{layout.synced}">
+                                    <f:then><span class="nova-badge nova-badge--ok">Synchronized · r{layout.current_revision}</span></f:then>
+                                    <f:else><span class="nova-badge">Saved locally · r{layout.current_revision} · sync pending</span></f:else>
+                                </f:if>
+                            </td>
+                            <td><a href="{f:be.uri(route: 'nova_layouts', parameters: {action: 'rules', site: layout.typo3_site, type: layout.nova_page_type, destination: layout.destination, example: layout.example_uid})}">Open</a></td>
+                        </tr>
+                    </f:for>
+                    </tbody>
+                </table>
+            </f:then>
+            <f:else>
+                <p>No layouts yet. Choose an existing article or page as the example design, then tell NOVA what belongs in each field.</p>
+            </f:else>
+        </f:if>
+        <f:if condition="!{hasConnection}">
+            <p class="nova-note">You can set up layouts before connecting. Synchronizing them needs a <a href="{f:be.uri(route: 'nova_connection')}">NOVA connection</a>.</p>
+        </f:if>
+    </section>
+</div>
+</f:section>
+</html>

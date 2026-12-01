@@ -1,0 +1,11 @@
+page = PAGE
+page {
+    meta.viewport = width=device-width, initial-scale=1
+    includeCSS.poc = EXT:nova_poc_site/Resources/Public/site.css
+    10 = FLUIDTEMPLATE
+    10 {
+        file = EXT:nova_poc_site/Resources/Private/Templates/Page.html
+        dataProcessing.10 = menu
+        dataProcessing.10.as = mainMenu
+    }
+}

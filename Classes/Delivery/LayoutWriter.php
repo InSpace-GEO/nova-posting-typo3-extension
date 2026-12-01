@@ -1,0 +1,306 @@
+<?php
+
+declare(strict_types=1);
+
+namespace InSpace\NovaPublishing\Delivery;
+
+use InSpace\NovaPublishing\Connection\Connection;
+use InSpace\NovaPublishing\Database\RawRecords;
+use InSpace\NovaPublishing\Layout\FieldCatalog;
+use InSpace\NovaPublishing\Layout\LayoutRepository;
+use InSpace\NovaPublishing\Layout\TemplateProjector;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Site\SiteFinder;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+
+/**
+ * Writes a delivery that was released against a synchronized layout revision.
+ *
+ * New native item = the frozen example structure, with each field per its saved rule:
+ *   keep → the example's value · map → the delivered value · omit → empty
+ * Current limits: creates new items only (no updates of earlier deliveries), default
+ * language only, FlexForm/inline-child columns of copied elements are not carried over.
+ */
+final class LayoutWriter implements NativeWriterInterface
+{
+    public function __construct(
+        private readonly LayoutRepository $layouts,
+        private readonly ImageImporter $images,
+        private readonly ConnectionPool $connectionPool,
+        private readonly SiteFinder $siteFinder,
+        private readonly RawRecords $raw,
+        private readonly FileReferences $fileReferences,
+    ) {}
+
+    public function supports(array $snapshot): bool
+    {
+        return is_array($snapshot['configuration'] ?? null);
+    }
+
+    public function write(Connection $connection, array $snapshot, string $operationMarker): NativeResult
+    {
+        $config = $snapshot['configuration'];
+        $revision = $this->layouts->findByRemote((string)$config['id'], (int)$config['revision']);
+        if ($revision === null) {
+            throw new NativeWriteFailed('layout_unknown', sprintf('No local layout revision matches template %s revision %d.', $config['id'], $config['revision']));
+        }
+        $layout = $this->layouts->find((int)$revision['layout']);
+        $structure = $revision['capture']['structure'];
+        $destination = (string)$structure['destination'];
+        $table = FieldCatalog::DESTINATIONS[$destination]['table'];
+
+        $existing = $this->findByMarker($table, $operationMarker);
+        if ($existing !== null) {
+            return $this->result($connection, $destination, $existing, $snapshot);
+        }
+        $draft = ($snapshot['publication_status'] ?? 'draft') !== 'publish';
+        if (!$draft && $connection->publicationPolicy === 'draft_only') {
+            throw new NativeWriteFailed('policy', 'This installation only creates drafts; NOVA requested publication.');
+        }
+
+        $values = $this->resolveValues($revision, $snapshot);
+        [$data, $files] = $destination === FieldCatalog::NEWS
+            ? $this->newsData($layout, $structure, $revision['rules'], $values, $draft, $operationMarker)
+            : $this->pageData($layout, $structure, $revision['rules'], $values, $draft, $operationMarker);
+
+        $actor = PostingActor::for($connection);
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->start($data, [], $actor);
+        $dataHandler->process_datamap();
+        $ids = $dataHandler->substNEWwithIDs;
+        $uid = (int)($ids['NEW_item'] ?? 0);
+        if ($dataHandler->errorLog !== [] || $uid <= 0) {
+            throw new NativeWriteUncertain('DataHandler: ' . (implode('; ', $dataHandler->errorLog) ?: 'no record ID returned'));
+        }
+        // Second step: file references against the records that now exist (see FileReferences).
+        // Known gap: a crash between the two steps leaves the item without its images.
+        foreach ($files as &$target) {
+            $target['uid'] = (int)$ids[$target['uid']];
+            $target['pid'] = is_string($target['pid']) ? (int)$ids[$target['pid']] : $target['pid'];
+        }
+        $this->fileReferences->attach($files, $actor);
+        return $this->result($connection, $destination, $uid, $snapshot);
+    }
+
+    /**
+     * Delivered value per field key, converted to the native field type.
+     * @return array<string, mixed>
+     */
+    private function resolveValues(array $revision, array $snapshot): array
+    {
+        $values = [];
+        foreach ($revision['capture']['fields'] as $key => $field) {
+            $rule = $revision['rules'][$key] ?? ['mode' => 'keep'];
+            if ($rule['mode'] !== 'map') {
+                continue;
+            }
+            $raw = $snapshot['content'][TemplateProjector::fieldId($key)] ?? null;
+            if ($raw === null || $raw === '' || $raw === []) {
+                if ($field['required']) {
+                    throw new NativeWriteFailed('missing_field', sprintf('The delivery has no value for required field "%s".', $field['label']));
+                }
+                continue; // absent optional value: leave the field empty rather than inventing one
+            }
+            $raw = is_array($raw) ? (string)reset($raw) : (string)$raw;
+            $values[$key] = match ($field['type']) {
+                'rich_text' => $raw,
+                'image' => ['file' => $this->images->import($raw), 'alt' => trim((string)($snapshot['content'][TemplateProjector::altFieldId($key)] ?? ''))],
+                'slug' => self::slugSegment($raw),
+                default => trim(html_entity_decode(strip_tags(preg_replace('#</(p|h[1-6]|li)>#i', '$0 ', $raw)), ENT_QUOTES | ENT_HTML5)),
+            };
+        }
+        return $values;
+    }
+
+    private function newsData(array $layout, array $structure, array $rules, array $values, bool $draft, string $marker): array
+    {
+        $table = 'tx_news_domain_model_news';
+        $example = $structure['record'];
+        $pid = (int)$layout['storage_pid'] ?: (int)$example['pid'];
+        $row = $this->copyable($table, $example);
+        $files = [];
+        $categories = implode(',', $structure['categories'] ?? []);
+
+        foreach ($rules as $key => $rule) {
+            [, , $column] = explode(':', $key);
+            if ($column === 'fal_media') {
+                $files[] = ['table' => $table, 'uid' => 'NEW_item', 'field' => 'fal_media', 'pid' => $pid,
+                    'refs' => $this->fileRefs($rule, $values[$key] ?? null, $structure['files']['fal_media'] ?? [], true)];
+                continue;
+            }
+            if ($column === 'categories') {
+                $categories = $rule['mode'] === 'omit' ? '' : $categories;
+                continue;
+            }
+            $row[$column] = $this->applyRule($rule, $key, $values, $example[$column] ?? '');
+        }
+        if (($row['path_segment'] ?? '') !== '' && ($rules["$table:{$example['uid']}:path_segment"]['mode'] ?? 'keep') !== 'map') {
+            $row['path_segment'] = ''; // never reuse the example's URL; let TYPO3 generate one from the title
+        }
+        if (($row['path_segment'] ?? '') !== '') {
+            $this->assertFree($table, ['path_segment' => $row['path_segment'], 'pid' => $pid], $row['path_segment']);
+        }
+
+        $row = ['pid' => $pid, 'hidden' => $draft ? 1 : 0, 'datetime' => time(), 'categories' => $categories,
+            'tx_novapublishing_operation' => $marker] + $row;
+        return [[$table => ['NEW_item' => $row]], $files];
+    }
+
+    private function pageData(array $layout, array $structure, array $rules, array $values, bool $draft, string $marker): array
+    {
+        $example = $structure['record'];
+        $pid = (int)$layout['storage_pid'] ?: (int)$example['pid'];
+        $page = $this->copyable('pages', $example);
+        $page['slug'] = '';
+        $files = [];
+        $content = [];
+
+        foreach ($rules as $key => $rule) {
+            [$table, $uid, $column] = explode(':', $key);
+            if ($table !== 'pages') {
+                continue;
+            }
+            if ($column === 'og_image') {
+                $files[] = ['table' => 'pages', 'uid' => 'NEW_item', 'field' => 'og_image', 'pid' => 'NEW_item',
+                    'refs' => $this->fileRefs($rule, $values[$key] ?? null, $structure['files']['pages']['og_image'] ?? [], false)];
+                continue;
+            }
+            $page[$column] = $this->applyRule($rule, $key, $values, $example[$column] ?? '');
+        }
+        if ($page['slug'] !== '') {
+            $parentSlug = (string)$this->raw->value('pages', 'slug', ['uid' => $pid]);
+            $page['slug'] = rtrim($parentSlug, '/') . '/' . $page['slug'];
+            $this->assertFree('pages', ['slug' => $page['slug'], 'sys_language_uid' => 0], $page['slug']);
+        }
+
+        // DataHandler places every new element at the top of its page, so insert last-to-first;
+        // each element keeps its own colPos (unlike "-NEW" after-placement, which copies colPos).
+        foreach (array_reverse($structure['elements'], true) as $position => $element) {
+            $id = 'NEW_ce' . $position;
+            $row = $this->copyable('tt_content', $element);
+            $row['pid'] = 'NEW_item';
+            foreach (['image', 'assets'] as $fileColumn) {
+                if (!array_key_exists($fileColumn, $structure['files']['tt_content'][$element['uid']] ?? [])) {
+                    continue;
+                }
+                $key = "tt_content:{$element['uid']}:$fileColumn";
+                $files[] = ['table' => 'tt_content', 'uid' => $id, 'field' => $fileColumn, 'pid' => 'NEW_item',
+                    'refs' => $this->fileRefs($rules[$key] ?? ['mode' => 'keep'], $values[$key] ?? null,
+                        $structure['files']['tt_content'][$element['uid']][$fileColumn], false)];
+            }
+            foreach (['header', 'subheader', 'bodytext', 'header_link'] as $column) {
+                $key = "tt_content:{$element['uid']}:$column";
+                if (isset($rules[$key])) {
+                    $row[$column] = $this->applyRule($rules[$key], $key, $values, $element[$column] ?? '');
+                }
+            }
+            $content[$id] = $row;
+        }
+
+        $page = ['pid' => $pid, 'hidden' => $draft ? 1 : 0, 'tx_novapublishing_operation' => $marker] + $page;
+        return [array_filter(['pages' => ['NEW_item' => $page], 'tt_content' => $content]), $files];
+    }
+
+    private function applyRule(array $rule, string $key, array $values, mixed $exampleValue): mixed
+    {
+        return match ($rule['mode']) {
+            'map' => $values[$key] ?? '',
+            'omit' => '',
+            default => $exampleValue,
+        };
+    }
+
+    /**
+     * Reference rows for one file field.
+     * keep → the example's references (same files, same alt texts) · map → the imported file · omit → none
+     * @return list<array<string, mixed>>
+     */
+    private function fileRefs(array $rule, ?array $imported, array $exampleRefs, bool $preview): array
+    {
+        if ($rule['mode'] === 'map') {
+            return $imported !== null
+                ? [['uid_local' => $imported['file'], 'alternative' => $imported['alt']] + ($preview ? ['showinpreview' => 1] : [])]
+                : [];
+        }
+        return $rule['mode'] === 'keep' ? array_values($exampleRefs) : [];
+    }
+
+    /** Example columns that can be copied as plain values into a new record. */
+    private function copyable(string $table, array $row): array
+    {
+        $out = [];
+        foreach ($row as $column => $value) {
+            $type = $GLOBALS['TCA'][$table]['columns'][$column]['config']['type'] ?? null;
+            if ($type === null || in_array($column, FieldCatalog::SYSTEM_COLUMNS, true)
+                || in_array($type, ['inline', 'file', 'category', 'flex', 'passthrough', 'none'], true)) {
+                continue;
+            }
+            $out[$column] = $value;
+        }
+        return $out;
+    }
+
+    /** Standard §7: an occupied URL stops the write for review instead of replacing content. */
+    private function assertFree(string $table, array $where, string $url): void
+    {
+        $qb = $this->connectionPool->getQueryBuilderForTable($table);
+        $qb->getRestrictions()->removeAll();
+        $qb->select('uid')->from($table)->where($qb->expr()->eq('deleted', 0));
+        foreach ($where as $column => $value) {
+            $qb->andWhere($qb->expr()->eq($column, $qb->createNamedParameter($value)));
+        }
+        if ($qb->executeQuery()->fetchOne() !== false) {
+            throw new NativeWriteFailed('url_occupied', sprintf('The URL "%s" is already used. Review the existing item before NOVA writes here.', $url));
+        }
+    }
+
+    private function findByMarker(string $table, string $marker): ?int
+    {
+        $uid = $this->raw->value($table, 'uid', ['tx_novapublishing_operation' => $marker]);
+        return $uid === null ? null : (int)$uid;
+    }
+
+    private function result(Connection $connection, string $destination, int $uid, array $snapshot): NativeResult
+    {
+        $table = FieldCatalog::DESTINATIONS[$destination]['table'];
+        $record = $this->raw->row($table, ['uid' => $uid]) ?? throw new NativeWriteUncertain(sprintf('%s:%d disappeared after writing.', $table, $uid));
+        $draft = (int)$record['hidden'] === 1;
+        return new NativeResult(
+            publicationRef: sprintf('typo3:%s:%d;operation:%s', $table, $uid, $record['tx_novapublishing_operation']),
+            confirmedAt: new \DateTimeImmutable('@' . (int)$record['tstamp']),
+            cmsStatus: $draft ? 'draft' : 'published',
+            url: $this->publicUrl($connection, $destination, $record),
+            urlStatus: $draft ? 'provisional' : 'final',
+        );
+    }
+
+    /** The path URL the item has (or will have once published), or null if it has none. */
+    private function publicUrl(Connection $connection, string $destination, array $record): ?string
+    {
+        try {
+            $base = rtrim((string)$this->siteFinder->getSiteByIdentifier($connection->typo3Site)->getBase(), '/');
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($destination === FieldCatalog::PAGE) {
+            return $record['slug'] !== '' ? $base . $record['slug'] : null;
+        }
+        // News: detail page path + path_segment (matches a PersistedAliasMapper route enhancer).
+        $detailPid = $this->raw->value('tt_content', 'pid', ['CType' => 'news_newsdetail', 'hidden' => 0]);
+        if ($detailPid === null || ($record['path_segment'] ?? '') === '') {
+            return null;
+        }
+        $detailSlug = (string)$this->raw->value('pages', 'slug', ['uid' => (int)$detailPid]);
+        return $base . rtrim($detailSlug, '/') . '/' . $record['path_segment'];
+    }
+
+    public static function slugSegment(string $url): string
+    {
+        $path = trim((string)(parse_url($url, PHP_URL_PATH) ?? $url), '/');
+        $segment = mb_strtolower(basename($path));
+        $segment = strtr($segment, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+        $segment = preg_replace('/\.html?$/', '', $segment);
+        return trim(preg_replace('/[^a-z0-9]+/', '-', $segment), '-');
+    }
+}

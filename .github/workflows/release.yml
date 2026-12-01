@@ -1,0 +1,34 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching ext_emconf.php) to publish a GitHub release with the
+# classic-mode ZIP. Composer installs read the tag straight from this repository.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: sodium, intl
+          coverage: none
+      - name: Tag matches ext_emconf.php
+        run: |
+          v="$(sed -nE "s/.*'version' => '([0-9.]+)'.*/\1/p" ext_emconf.php)"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != ext_emconf $v"; exit 1; }
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+      - name: Build and audit ZIP
+        id: zip
+        run: echo "path=$(tools/package.sh)" >> "$GITHUB_OUTPUT"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "${{ steps.zip.outputs.path }}" --title "$GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,19 @@
+/* Demo customer theme: deliberately not InSpace-branded. */
+body { margin: 0; font: 17px/1.6 Georgia, "Times New Roman", serif; color: #1d2733; background: #fbfaf7; }
+.site-header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding: 16px 24px; background: #12406b; }
+.site-header a { color: #fff; text-decoration: none; font-family: system-ui, sans-serif; }
+.site-brand { font-weight: 700; font-size: 20px; }
+.site-header nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.site-header nav a.active { text-decoration: underline; }
+.site-main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+.site-main h1, .site-main h2, .site-main h3 { font-family: system-ui, sans-serif; color: #12406b; line-height: 1.25; }
+.site-main img { max-width: 100%; height: auto; border-radius: 6px; }
+.site-main .frame { margin-bottom: 32px; }
+.site-main a { color: #b24a00; }
+.ce-gallery { margin-bottom: 16px; }
+.news-list-view .article { padding: 16px 0; border-bottom: 1px solid #ddd; }
+.news-list-view .news-img-wrap { float: right; width: 160px; margin: 0 0 8px 16px; }
+.news-list-view .article::after { content: ""; display: block; clear: both; }
+.news-single .teaser-text { font-size: 20px; font-style: italic; }
+.news-single .news-img-wrap img { width: 100%; }
+.site-footer { padding: 24px; text-align: center; color: #666; font-family: system-ui, sans-serif; font-size: 14px; }

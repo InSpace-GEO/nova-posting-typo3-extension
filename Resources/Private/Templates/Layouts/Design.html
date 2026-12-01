@@ -1,0 +1,48 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+<div class="nova-publishing-app">
+    <f:render partial="Header" arguments="{title: 'Layout setup'}" />
+    <f:render partial="Steps" arguments="{step: step}" />
+
+    <div class="nova-workspace nova-workspace--design">
+    <section class="nova-panel">
+        <h2>Choose an example · {destinationLabel}</h2>
+        <form class="nova-search" method="post" action="{f:be.uri(route: 'nova_layouts', parameters: {action: 'design', site: setup.site, type: setup.type, destination: setup.destination})}">
+            <label for="nova-q" class="nova-sr-only">Search by title or path</label>
+            <input id="nova-q" type="search" name="q" value="{q}" placeholder="Search by title or path" />
+            <button class="nova-button" type="submit">Search</button>
+        </form>
+
+        <f:if condition="{candidates}">
+            <f:then>
+                <table class="nova-table">
+                    <thead><tr><th>Title</th><th>Where</th><th>Type</th><th></th></tr></thead>
+                    <tbody>
+                    <f:for each="{candidates}" as="item">
+                        <tr>
+                            <td><strong>{item.title}</strong><f:if condition="{item.hidden}"> <span class="nova-badge">hidden</span></f:if></td>
+                            <td><code class="nova-mono">{item.path}</code></td>
+                            <td>{f:if(condition: '{setup.destination} == news', then: 'News record', else: 'Page')} #{item.uid}</td>
+                            <td class="nova-actions">
+                                <f:if condition="{item.previewUrl}"><a class="nova-button nova-button--small" href="{item.previewUrl}" target="nova-design-preview" data-nova-design-preview>Preview</a></f:if>
+                                <a class="nova-button nova-button--small" href="{f:be.uri(route: 'nova_layouts', parameters: {action: 'rules', site: setup.site, type: setup.type, destination: setup.destination, example: item.uid})}">Use this design</a>
+                            </td>
+                        </tr>
+                    </f:for>
+                    </tbody>
+                </table>
+            </f:then>
+            <f:else><p>No matching examples on this site.</p></f:else>
+        </f:if>
+        <p><a class="nova-link" href="{f:be.uri(route: 'nova_layouts', parameters: {action: 'destination', site: setup.site})}">← Back to destination</a></p>
+    </section>
+    <section class="nova-panel nova-preview">
+        <h2>Preview</h2>
+        <p class="nova-help">Choose <strong>Preview</strong> on an example to see its design here before using it.</p>
+        <div class="nova-preview__frame-wrap"><iframe name="nova-design-preview" title="Example preview" src="about:blank"></iframe></div>
+    </section>
+    </div>
+</div>
+</f:section>
+</html>

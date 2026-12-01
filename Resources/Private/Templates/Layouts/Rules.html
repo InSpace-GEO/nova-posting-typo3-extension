@@ -1,0 +1,120 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+<div class="nova-publishing-app" data-nova-rules>
+    <f:render partial="Header" arguments="{title: 'Layout setup'}" />
+    <f:render partial="Steps" arguments="{step: step}" />
+
+    <f:if condition="{missing}">
+        <section class="nova-panel nova-panel--warning">
+            <h2>Fields changed since the last save</h2>
+            <p>These saved rules point at fields the example no longer has. Saving again removes them; nothing is redirected to a similar field.</p>
+            <ul><f:for each="{missing}" as="m"><li>{m.label}: {m.purpose}</li></f:for></ul>
+        </section>
+    </f:if>
+
+    <form method="post" action="{f:be.uri(route: 'nova_layouts', parameters: {action: 'save'})}" class="nova-rules" data-nova-form>
+        <input type="hidden" name="site" value="{setup.site}" />
+        <input type="hidden" name="type" value="{setup.type}" />
+        <input type="hidden" name="destination" value="{setup.destination}" />
+        <input type="hidden" name="example" value="{example}" />
+
+        <div class="nova-workspace">
+            <section class="nova-panel nova-preview">
+                <div class="nova-panel__head">
+                    <h2>Example: {exampleTitle}</h2>
+                    <div class="nova-toggle" role="group" aria-label="Preview width">
+                        <button type="button" class="nova-button nova-button--small is-active" data-nova-viewport="1440">Desktop</button>
+                        <button type="button" class="nova-button nova-button--small" data-nova-viewport="390">Mobile</button>
+                    </div>
+                </div>
+                <f:if condition="{previewUrl}">
+                    <f:then>
+                        <p class="nova-notice" data-nova-preview-note hidden></p>
+                        <div class="nova-preview__frame-wrap"><iframe src="{previewUrl}" title="Example preview" data-nova-preview></iframe></div>
+                        <p class="nova-help">Hover to identify a field, click to select it. Fields without a visible element (SEO, URL) are in the list. <a class="nova-link" href="{previewUrl}" target="_blank" rel="noopener">Open example</a></p>
+                    </f:then>
+                    <f:else><p>This example has no public URL to preview. Use the field list.</p></f:else>
+                </f:if>
+                <p><a class="nova-link" href="{f:be.uri(route: 'nova_layouts', parameters: {action: 'design', site: setup.site, type: setup.type, destination: setup.destination})}">← Choose a different design</a></p>
+            </section>
+
+            <section class="nova-panel nova-inspector">
+                <label for="nova-name">Layout name</label>
+                <input id="nova-name" name="name" value="{name}" required />
+
+                <label for="nova-filter">Find a field</label>
+                <input id="nova-filter" type="search" placeholder="Filter fields" data-nova-filter />
+
+                <div class="nova-fields-list">
+                <f:for each="{groups}" key="group" as="fields">
+                    <h3 class="nova-group">{group}</h3>
+                    <f:for each="{fields}" as="field">
+                        <div class="nova-field is-{field.rule.mode}" id="{field.domId}" data-nova-field
+                             data-key="{field.key}" data-type="{field.type}" data-sample="{field.sample}" data-element="{field.element}" data-column="{field.column}" tabindex="-1">
+                            <div class="nova-field__head">
+                                <strong>{field.label}</strong>
+                                <span class="nova-field__state" data-nova-state></span>
+                            </div>
+                            <f:if condition="{field.sample}"><div class="nova-field__sample">“{field.sample -> f:format.crop(maxCharacters: 90)}”</div></f:if>
+                            <div class="nova-field__controls">
+                                <label class="nova-sr-only" for="{field.domId}-mode">Rule for {field.label}</label>
+                                <select id="{field.domId}-mode" name="rules[{field.md5}][mode]" data-nova-mode>
+                                    <option value="keep" {f:if(condition: '{field.rule.mode} == keep', then: 'selected')}>Keep example content</option>
+                                    <f:if condition="{field.purposes}">
+                                        <option value="map" {f:if(condition: '{field.rule.mode} == map', then: 'selected')}>NOVA writes…</option>
+                                    </f:if>
+                                    <f:if condition="!{field.required}">
+                                        <option value="omit" {f:if(condition: '{field.rule.mode} == omit', then: 'selected')}>Leave empty</option>
+                                    </f:if>
+                                </select>
+                                <f:if condition="{field.purposes}">
+                                    <label class="nova-sr-only" for="{field.domId}-purpose">NOVA content for {field.label}</label>
+                                    <select id="{field.domId}-purpose" name="rules[{field.md5}][purpose]" data-nova-purpose>
+                                        <option value="">Choose content…</option>
+                                        <f:for each="{field.purposes}" key="purpose" as="purposeLabel">
+                                            <option value="{purpose}" {f:if(condition: '{field.rule.purpose} == {purpose}', then: 'selected')}>{purposeLabel}</option>
+                                        </f:for>
+                                    </select>
+                                </f:if>
+                            </div>
+                            <f:if condition="{field.required}"><div class="nova-help">Required by TYPO3; cannot be left empty.</div></f:if>
+                        </div>
+                    </f:for>
+                </f:for>
+                </div>
+
+                <div class="nova-savebar">
+                    <button class="nova-button nova-button--primary" type="submit">Save layout</button>
+                    <span class="nova-status" data-nova-status>
+                        <f:if condition="{revision}">
+                            <f:then>{f:if(condition: synced, then: 'Synchronized · revision {revision.revision}', else: 'Saved locally · revision {revision.revision} · synchronization pending')}</f:then>
+                            <f:else>Not saved yet</f:else>
+                        </f:if>
+                    </span>
+                </div>
+            </section>
+        </div>
+    </form>
+
+    <f:if condition="{revision}">
+        <f:if condition="!{synced}">
+            <section class="nova-panel">
+                <h2>Synchronize</h2>
+                <f:if condition="{hasConnection}">
+                    <f:then>
+                        <form method="post" action="{f:be.uri(route: 'nova_layouts', parameters: {action: 'sync', layout: layout.uid})}">
+                            <p>Send revision {revision.revision} to NOVA and use it for every new <strong>{setup.type}</strong> text on this site.</p>
+                            <button class="nova-button nova-button--primary" type="submit">Sync as {setup.type} default</button>
+                        </form>
+                    </f:then>
+                    <f:else>
+                        <p>Saved locally. Next step: <a href="{f:be.uri(route: 'nova_connection')}">set up the NOVA connection</a>, then come back to synchronize.</p>
+                    </f:else>
+                </f:if>
+            </section>
+        </f:if>
+    </f:if>
+</div>
+</f:section>
+</html>

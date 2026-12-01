@@ -1,0 +1,59 @@
+{
+    "name": "inspace/nova-typo3",
+    "description": "NOVA publishing for TYPO3: map NOVA content to TYPO3 layouts and receive posting-service deliveries.",
+    "type": "typo3-cms-extension",
+    "license": "proprietary",
+    "keywords": [
+        "typo3",
+        "typo3-extension",
+        "nova",
+        "publishing",
+        "news"
+    ],
+    "homepage": "https://github.com/InSpace-GEO/nova-typo3-extension",
+    "support": {
+        "issues": "https://github.com/InSpace-GEO/nova-typo3-extension/issues"
+    },
+    "authors": [
+        {
+            "name": "LUNA B.V."
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "typo3/cms-core": "^13.4 || ^14.0",
+        "typo3/cms-backend": "^13.4 || ^14.0",
+        "typo3/cms-frontend": "^13.4 || ^14.0",
+        "typo3/cms-scheduler": "^13.4 || ^14.0"
+    },
+    "suggest": {
+        "typo3/cms-seo": "SEO title and meta description destinations",
+        "typo3/cms-workspaces": "Deliver drafts into a workspace instead of hidden pages",
+        "georgringer/news": "News records as a blog destination"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "typo3/testing-framework": "^9.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "InSpace\\NovaPublishing\\": "Classes/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "InSpace\\NovaPublishing\\Tests\\": "Tests/"
+        }
+    },
+    "extra": {
+        "typo3/cms": {
+            "extension-key": "nova_publishing"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "typo3/class-alias-loader": true,
+            "typo3/cms-composer-installers": true
+        }
+    }
+}

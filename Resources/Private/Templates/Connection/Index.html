@@ -1,0 +1,102 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+<div class="nova-publishing-app">
+    <f:render partial="Header" arguments="{title: 'NOVA connection'}" />
+
+    <f:for each="{sites}" as="site">
+        <section class="nova-panel">
+            <div class="nova-panel__head">
+                <h2>{site.identifier} <small class="nova-mono nova-muted">{site.base}</small></h2>
+                <f:if condition="{site.complete}">
+                    <f:then><span class="nova-badge nova-badge--ok">{f:if(condition: site.connection.paused, then: 'Connected · paused', else: 'Connected')}</span></f:then>
+                    <f:else><span class="nova-badge">Not connected</span></f:else>
+                </f:if>
+            </div>
+
+            <form class="nova-form nova-form--grid" method="post" action="{f:be.uri(route: 'nova_connection', parameters: {action: 'save'})}">
+                <input type="hidden" name="typo3_site" value="{site.identifier}" />
+                <div>
+                    <label for="base-{site.identifier}">Service URL</label>
+                    <input id="base-{site.identifier}" name="base_url" value="{site.connection.baseUrl}" placeholder="https://…" required />
+                </div>
+                <div>
+                    <label for="sid-{site.identifier}">NOVA site ID</label>
+                    <input id="sid-{site.identifier}" name="nova_site_id" value="{site.connection.novaSiteId}" class="nova-mono" required />
+                </div>
+                <div>
+                    <label for="tok-{site.identifier}">API token</label>
+                    <input id="tok-{site.identifier}" name="token" type="password" autocomplete="off" placeholder="{f:if(condition: site.maskedToken, then: 'Stored: {site.maskedToken} · leave blank to keep', else: 'nova_pk_…')}" />
+                </div>
+                <div>
+                    <label for="sec-{site.identifier}">Webhook signing secret</label>
+                    <input id="sec-{site.identifier}" name="webhook_secret" type="password" autocomplete="off" placeholder="{f:if(condition: site.hasSecret, then: 'Stored · leave blank to keep', else: 'From NOVA onboarding')}" />
+                </div>
+                <div>
+                    <label for="usr-{site.identifier}">Posting user</label>
+                    <select id="usr-{site.identifier}" name="posting_be_user" required>
+                        <option value="">Choose a backend user…</option>
+                        <f:for each="{users}" key="uid" as="label">
+                            <option value="{uid}" {f:if(condition: '{site.connection.postingBackendUser} == {uid}', then: 'selected')}>{label}</option>
+                        </f:for>
+                    </select>
+                    <p class="nova-help">NOVA writes as this user; TYPO3 checks its page and table permissions.</p>
+                </div>
+                <div>
+                    <label for="pol-{site.identifier}">Publication policy</label>
+                    <select id="pol-{site.identifier}" name="publication_policy">
+                        <option value="draft_only" {f:if(condition: '{site.connection.publicationPolicy} == draft_only', then: 'selected')}>Drafts only (hidden records)</option>
+                        <option value="draft_and_publish" {f:if(condition: '{site.connection.publicationPolicy} == draft_and_publish', then: 'selected')}>Drafts, and publish when NOVA asks</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="par-{site.identifier}">Parent page for texts without a layout</label>
+                    <input id="par-{site.identifier}" name="parent_page" type="number" min="0" value="{site.connection.parentPage}" />
+                </div>
+                <div class="nova-checkbox">
+                    <label><input type="checkbox" name="paused" value="1" {f:if(condition: site.connection.paused, then: 'checked')} /> Pause writing (deliveries wait)</label>
+                </div>
+                <div class="nova-form__full">
+                    <label>Ready webhook notification URL</label>
+                    <div class="nova-copy"><code class="nova-mono" data-copy>{site.webhookUrl}</code></div>
+                    <p class="nova-help">Give this URL to NOVA during onboarding.</p>
+                </div>
+                <div class="nova-form__full nova-actions">
+                    <button class="nova-button nova-button--primary" type="submit">Save NOVA connection</button>
+                </div>
+            </form>
+            <f:if condition="{site.complete}">
+                <form method="post" action="{f:be.uri(route: 'nova_connection', parameters: {action: 'run', connection: site.connection.uid})}">
+                    <button class="nova-button" type="submit">Check for pending deliveries</button>
+                </form>
+            </f:if>
+        </section>
+    </f:for>
+
+    <section class="nova-panel">
+        <h2>Delivery log <small class="nova-muted">(this installation)</small></h2>
+        <f:if condition="{deliveryLog}">
+            <f:then>
+                <table class="nova-table">
+                    <thead><tr><th>Delivery</th><th>Intended URL</th><th>Layout</th><th>State</th><th>Native item</th><th>Receipts to NOVA</th><th>Last issue</th></tr></thead>
+                    <tbody>
+                    <f:for each="{deliveryLog}" as="job">
+                        <tr>
+                            <td><code class="nova-mono">{job.delivery_id -> f:format.crop(maxCharacters: 8, append: '…')}</code><br><small class="nova-muted"><f:format.date format="d.m.Y H:i">@{job.created}</f:format.date> · {job.requested}</small></td>
+                            <td><code class="nova-mono">{job.intendedUrl}</code></td>
+                            <td>{job.template}</td>
+                            <td><span class="nova-badge nova-state--{job.state}">{job.state}</span></td>
+                            <td><code class="nova-mono">{job.native_ref -> f:format.crop(maxCharacters: 40, append: '…')}</code></td>
+                            <td><f:for each="{job.events}" as="event">{event.kind}: <strong>{event.status}</strong><br></f:for></td>
+                            <td>{job.last_error}</td>
+                        </tr>
+                    </f:for>
+                    </tbody>
+                </table>
+            </f:then>
+            <f:else><p>No deliveries yet.</p></f:else>
+        </f:if>
+    </section>
+</div>
+</f:section>
+</html>

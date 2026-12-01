@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+    <file source-language="en" datatype="plaintext" original="EXT:nova_publishing/Resources/Private/Language/locallang_mod.xlf">
+        <body>
+            <trans-unit id="nova.title"><source>NOVA</source></trans-unit>
+            <trans-unit id="nova.description"><source>NOVA publishing by InSpace</source></trans-unit>
+            <trans-unit id="nova.short_description"><source>NOVA</source></trans-unit>
+            <trans-unit id="layouts.title"><source>Layouts</source></trans-unit>
+            <trans-unit id="layouts.description"><source>Choose where NOVA content goes and how it fills your pages</source></trans-unit>
+            <trans-unit id="layouts.short_description"><source>Layouts</source></trans-unit>
+            <trans-unit id="connection.title"><source>NOVA connection</source></trans-unit>
+            <trans-unit id="connection.description"><source>Connect this site, choose who publishes, and diagnose deliveries</source></trans-unit>
+            <trans-unit id="connection.short_description"><source>NOVA connection</source></trans-unit>
+        </body>
+    </file>
+</xliff>

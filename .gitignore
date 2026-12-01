@@ -1,0 +1,9 @@
+/vendor/
+/composer.lock
+/.phpunit.cache/
+/public/
+/var/
+/poc/e2e/node_modules/
+/poc/e2e/shots/
+/poc/e2e/package-lock.json
+/dist/

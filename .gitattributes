@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.png binary
+*.svg -text
+
+# Not part of the installed extension (Composer dist and release ZIP).
+/.github export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/poc export-ignore
+/Tests export-ignore
+/tools export-ignore
+/phpunit.xml.dist export-ignore

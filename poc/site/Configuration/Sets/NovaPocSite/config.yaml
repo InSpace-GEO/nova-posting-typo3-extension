@@ -1,0 +1,5 @@
+name: inspace/nova-poc-site
+label: NOVA PoC site
+dependencies:
+  - typo3/fluid-styled-content
+  - georgringer/news

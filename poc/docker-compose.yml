@@ -1,0 +1,70 @@
+# Local NOVA ↔ TYPO3 PoC. Start: `docker compose -f poc/docker-compose.yml up --build`
+#   TYPO3 backend : http://localhost:8080/typo3   (admin / Nova-Poc-2026!)
+#   Fake NOVA     : http://localhost:4010
+name: nova-typo3-poc
+
+services:
+  typo3:
+    build:
+      context: ..
+      dockerfile: poc/typo3/Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      # Live-mount the extension and PoC site package (composer symlinks point here).
+      - ../Classes:/ext/Classes
+      - ../Configuration:/ext/Configuration
+      - ../Resources:/ext/Resources
+      - ../ext_tables.sql:/ext/ext_tables.sql
+      - ../ext_emconf.php:/ext/ext_emconf.php
+      - ./site:/poc-site
+      # TYPO3 state (DB, config, fileadmin) survives restarts; `docker compose down -v` wipes it.
+      - typo3-var:/var/www/project/var
+      - typo3-config:/var/www/project/config
+      - typo3-fileadmin:/var/www/project/public/fileadmin
+    environment:
+      NOVA_POC_SERVICE_URL: http://fake-nova:4010
+      NOVA_POC_SITE_ID: 5e1f0c2a-7b3d-4c8e-9f10-2a3b4c5d6e7f
+      NOVA_POC_TOKEN: nova_pk_local_poc_token_do_not_use_elsewhere
+      NOVA_POC_WEBHOOK_SECRET: local-poc-webhook-secret
+    depends_on: [fake-nova]
+
+  # Stands in for TYPO3 Scheduler/cron: drains wakes, processes jobs, replays receipts.
+  worker:
+    build:
+      context: ..
+      dockerfile: poc/typo3/Dockerfile
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        until [ -f /var/www/project/config/system/settings.php ]; do sleep 2; done
+        while true; do su -s /bin/bash www-data -c 'cd /var/www/project && vendor/bin/typo3 nova:deliveries:run' || true; sleep 5; done
+    volumes:
+      - ../Classes:/ext/Classes
+      - ../Configuration:/ext/Configuration
+      - ../Resources:/ext/Resources
+      - ../ext_tables.sql:/ext/ext_tables.sql
+      - ./site:/poc-site
+      - typo3-var:/var/www/project/var
+      - typo3-config:/var/www/project/config
+      - typo3-fileadmin:/var/www/project/public/fileadmin
+    depends_on: [typo3]
+
+  fake-nova:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    ports:
+      - "127.0.0.1:4010:4010"
+    volumes:
+      - ./fake-nova:/app:ro
+      - fake-nova-data:/data
+    environment:
+      NOVA_WEBHOOK_URL: http://typo3/_nova/posting/ready
+      NOVA_PUBLIC_BASE: http://fake-nova:4010
+
+volumes:
+  typo3-var:
+  typo3-config:
+  typo3-fileadmin:
+  fake-nova-data:
