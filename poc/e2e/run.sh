@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p shots
-docker run --rm --network nova-typo3-poc_default -v "$PWD":/e2e -w /e2e mcr.microsoft.com/playwright:v1.49.1-noble \
+docker run --rm --network nova-typo3-poc_default -v "$PWD":/e2e -w /e2e mcr.microsoft.com/playwright:v1.55.1-noble \
   bash -c 'npm i --silent --no-audit --no-fund >/dev/null 2>&1; node flow.mjs'

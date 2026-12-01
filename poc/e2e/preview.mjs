@@ -1,5 +1,5 @@
 // Preview check: open the backend on a host other than the site base (127.0.0.1 vs localhost).
-// Run: docker run --rm --network nova-typo3-poc_default -v "$PWD/poc/e2e":/e2e -w /e2e mcr.microsoft.com/playwright:v1.49.1-noble node preview.mjs [host]
+// Run: docker run --rm --network nova-typo3-poc_default -v "$PWD/poc/e2e":/e2e -w /e2e mcr.microsoft.com/playwright:v1.55.1-noble node preview.mjs [host]
 import net from 'node:net';
 import { chromium } from 'playwright';
 net.createServer((c) => { const u = net.connect(80, 'typo3'); c.pipe(u); u.pipe(c); u.on('error', () => c.destroy()); c.on('error', () => u.destroy()); }).listen(8080);

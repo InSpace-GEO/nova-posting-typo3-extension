@@ -42,9 +42,6 @@
                     </select>
                     <p class="nova-help">NOVA writes as this user; TYPO3 checks its page and table permissions.</p>
                 </div>
-                <div>
-                    <p class="nova-help">Draft or publish follows each article's setting in NOVA. Drafts are saved as hidden records; NOVA's demo test articles always stay drafts.</p>
-                </div>
                 <div class="nova-checkbox">
                     <label><input type="checkbox" name="paused" value="1" {f:if(condition: site.connection.paused, then: 'checked')} /> Pause writing (deliveries wait)</label>
                 </div>

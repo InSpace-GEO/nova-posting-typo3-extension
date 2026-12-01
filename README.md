@@ -24,7 +24,7 @@ vendor/bin/typo3 extension:setup
 ```
 
 **Classic mode:** download `nova_publishing_<version>.zip` from this repository's
-[Releases](https://github.com/InSpace-GEO/nova-typo3-extension/releases). In
+[Releases](https://github.com/InSpace-GEO/nova-posting-typo3-extension/releases). In
 **Admin Tools → Extensions** (TYPO3 asks you to confirm your password), click **Upload Extension**
 and choose the ZIP. TYPO3 installs and activates it, together with the Scheduler if needed.
 
