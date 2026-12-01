@@ -28,7 +28,6 @@ final class DeliveryProcessor
         private readonly EventOutbox $outbox,
         private readonly ConnectionPool $connectionPool,
         private readonly LayoutWriter $layoutWriter,
-        private readonly PageDraftWriter $pageDraftWriter,
     ) {}
 
     public function processPending(Connection $connection, int $limit = 10): void
@@ -61,7 +60,7 @@ final class DeliveryProcessor
             $this->update($job, ['retry_at' => time() + max(30, (int)$e->retryAfter), 'last_error' => $e->getMessage()]);
         } catch (SnapshotRejected $e) {
             // TODO: when $e->reportable and the attempt/ETag are trustworthy, queue pull_failed.
-            $this->update($job, ['state' => 'blocked', 'last_error' => $e->reason . ': ' . $e->getMessage()]);
+            $this->update($job, ['state' => $e->reason === 'withdrawn' ? 'withdrawn' : 'blocked', 'last_error' => $e->reason . ': ' . $e->getMessage()]);
         } catch (NativeWriteUncertain $e) {
             $this->update($job, ['state' => 'uncertain', 'last_error' => $e->getMessage()]);
         } catch (\Throwable $e) {
@@ -81,10 +80,13 @@ final class DeliveryProcessor
         if ($status === 429 || $status >= 500) {
             throw new RetryLater($status, $response->getHeaderLine('Retry-After'));
         }
+        if ($status === 401 || $status === 403) {
+            // Site paused or suspended in NOVA, or token revoked: wait and try again, never give up the item.
+            throw new RetryLater($status, '300');
+        }
         if ($status === 410 || $status === 404) {
             // superseded / payload_purged: drop without substituting anything.
-            $this->update($job, ['state' => 'withdrawn', 'last_error' => 'HTTP ' . $status . ' ' . (string)$response->getBody()]);
-            throw new SnapshotRejected('withdrawn', 'Delivery is no longer available.', reportable: false);
+            throw new SnapshotRejected('withdrawn', 'Delivery is no longer available (HTTP ' . $status . ').', reportable: false);
         }
         if ($status !== 200) {
             throw new SnapshotRejected('http_' . $status, 'Unexpected HTTP status fetching the delivery.', reportable: false);
@@ -135,22 +137,18 @@ final class DeliveryProcessor
         if ($connection->paused) {
             return;
         }
-        $writer = null;
-        foreach ([$this->layoutWriter, $this->pageDraftWriter] as $candidate) {
-            if ($candidate->supports($snapshot)) {
-                $writer = $candidate;
-                break;
-            }
-        }
-
         $base = fn (string $kind, array $evidence) => EventFactory::build(
             $kind, self::uuid(), $connection->novaSiteId, $snapshot, (string)$job['attempt_id'], (string)$job['delivery_etag'], $evidence,
         );
 
-        if ($writer === null) {
-            $this->update($job, ['state' => 'blocked', 'last_error' => 'No writer supports this delivery configuration yet.']);
+        // Every item is written through a synced layout; without one, NOVA is told why.
+        if (!$this->layoutWriter->supports($snapshot)) {
+            $message = 'No layout is synced for this content type. Set one up in NOVA → Layouts and sync it, then send the item again.';
+            $this->outbox->enqueue((int)$job['uid'], $base(EventFactory::PUBLICATION_FAILED, ['reason' => 'no_layout: ' . $message]));
+            $this->update($job, ['state' => 'done', 'last_error' => $message]);
             return;
         }
+        $writer = $this->layoutWriter;
 
         $marker = (string)$job['operation_marker'];
         if ($marker === '') {

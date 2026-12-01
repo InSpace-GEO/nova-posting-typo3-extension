@@ -21,7 +21,7 @@ use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 
 /**
  * NOVA → NOVA connection (standard §6): per TYPO3 site the service URL, NOVA site ID,
- * masked secrets, ready webhook URL, posting user and publication policy; plus the
+ * masked secrets, ready webhook URL and posting user; plus the
  * local Delivery log and "Check for pending deliveries".
  */
 final class ConnectionController

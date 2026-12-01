@@ -16,15 +16,7 @@ LUNA B.V. NOVA issues the connection credentials during onboarding.
 
 ## Install
 
-**Composer mode:** add this repository to the project's `composer.json` once:
-
-```json
-"repositories": [
-    { "type": "vcs", "url": "https://github.com/InSpace-GEO/nova-typo3-extension" }
-]
-```
-
-Then install it:
+**Composer mode** ([Packagist](https://packagist.org/packages/inspace/nova-typo3)):
 
 ```bash
 composer require inspace/nova-typo3
@@ -32,21 +24,32 @@ vendor/bin/typo3 extension:setup
 ```
 
 **Classic mode:** download `nova_publishing_<version>.zip` from this repository's
-[Releases](https://github.com/InSpace-GEO/nova-typo3-extension/releases), then upload it in
-**Admin Tools → Extensions → Upload Extension** and activate *NOVA Publishing*.
+[Releases](https://github.com/InSpace-GEO/nova-typo3-extension/releases). In
+**Admin Tools → Extensions** (TYPO3 asks you to confirm your password), click **Upload Extension**
+and choose the ZIP. TYPO3 installs and activates it, together with the Scheduler if needed.
 
 **Updates** come as new releases: `composer update inspace/nova-typo3` (Composer mode), or upload
 the new ZIP and overwrite the existing extension (classic mode).
 
 ## Set up
 
-1. **Posting user.** Create a backend user, for example `nova`, with access to:
-   - the page or news storage folder where NOVA content goes,
-   - a file storage folder for images.
-   All content is written through TYPO3's DataHandler as this user, so its permissions apply.
+1. **Posting user.** NOVA writes as a normal backend user, so TYPO3's own permissions apply.
+   Create it like this (admin rights are not needed):
+   - **Backend group** "NOVA posting" (System → Backend Users → Backend user groups):
+     - *Access Lists → Tables (listing and modify):* News, Page Content, Page, File Reference, Category.
+     - *Access Lists → Allowed excludefields:* all fields of those five tables.
+     - *Mounts and Workspaces:* DB mount = the site's root page; file mount = a mount on
+       `fileadmin/nova/` (NOVA stores delivered images there) with read, add and write file rights.
+   - **Page permissions** (Web → Access), for this group:
+     - news storage folder: *Show page* + *Edit content*;
+     - parent page for new pages (only if NOVA creates pages): *Show page* + *Edit page* + *Create pages* + *Edit content*.
+   - **Backend user** `nova` in that group, with *Mount from groups* for DB and file mounts.
+     TYPO3 creates new users **disabled**: untick *Disable*, or NOVA reports that the posting user is
+     missing or disabled.
 2. **NOVA → NOVA connection** (admins):
    - Enter the service URL, NOVA site ID, API token and webhook signing secret you received from NOVA.
-   - Choose the posting user, and draft-only or draft-and-publish.
+   - Choose the posting user. Draft or publish follows each article's setting in NOVA, like the
+     WordPress plugin; NOVA's demo test articles always stay drafts.
    - Give NOVA the **ready webhook URL** shown on this screen.
    - With several sites in one install, set up one connection per TYPO3 site.
 3. **Delivery job.** In **Scheduler**, add the task *Execute console commands* → `nova:deliveries:run`,
@@ -58,6 +61,8 @@ the new ZIP and overwrite the existing extension (classic mode).
    3. For each field, choose: keep the example's content, let NOVA write it, or leave it empty.
       Kept values, such as the news category, are copied to every delivered item.
    4. Save, then **Sync**.
+5. **Test.** Ask NOVA for a test article as a draft. It arrives as a hidden record; check it in
+   the News or Page module and in **NOVA → NOVA connection → Delivery log**, then publish it.
 
 ## How it works
 

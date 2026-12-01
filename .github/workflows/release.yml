@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag vX.Y.Z (matching ext_emconf.php) to publish a GitHub release with the
-# classic-mode ZIP. Composer installs read the tag straight from this repository.
+# classic-mode ZIP. Packagist picks up the tag for Composer installs automatically.
 on:
   push:
     tags: ['v*.*.*']

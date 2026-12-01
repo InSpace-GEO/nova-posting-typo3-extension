@@ -1,0 +1,32 @@
+{
+    "name": "inspace/nova-typo3-install-test",
+    "description": "Fresh TYPO3 14 project that installs the published NOVA extension from Packagist, like a client.",
+    "type": "project",
+    "license": "proprietary",
+    "repositories": [
+        { "type": "path", "url": "/poc-site", "options": { "symlink": false } }
+    ],
+    "require": {
+        "php": "^8.2",
+        "typo3/cms-core": "^14.3",
+        "typo3/cms-backend": "^14.3",
+        "typo3/cms-frontend": "^14.3",
+        "typo3/cms-extbase": "^14.3",
+        "typo3/cms-fluid": "^14.3",
+        "typo3/cms-fluid-styled-content": "^14.3",
+        "typo3/cms-install": "^14.3",
+        "typo3/cms-rte-ckeditor": "^14.3",
+        "typo3/cms-seo": "^14.3",
+        "typo3/cms-scheduler": "^14.3",
+        "typo3/cms-filelist": "^14.3",
+        "georgringer/news": "^14.1",
+        "inspace/nova-typo3": "^0.1",
+        "inspace/nova-poc-site": "@dev"
+    },
+    "config": {
+        "allow-plugins": { "typo3/class-alias-loader": true, "typo3/cms-composer-installers": true },
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

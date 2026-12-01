@@ -36,3 +36,20 @@ Reset everything: `docker compose -f poc/docker-compose.yml down -v`.
 Browser smoke test of the editor flow (needs a fresh stack): `poc/e2e/run.sh`. Screenshots go to `poc/e2e/shots/`.
 
 Unit tests: `composer install && vendor/bin/phpunit` in the repository root.
+
+## Client-style install tests
+
+`poc/install-test/` installs the **published** extension the way a client would, with no live-mounted source:
+
+- **TYPO3 14 LTS, Composer:** `composer require inspace/nova-typo3` from Packagist.
+  Backend http://localhost:8114/typo3, fake NOVA http://localhost:4114.
+- **TYPO3 13.4, classic mode, MariaDB:** the release ZIP, uploaded in the Extension Manager by
+  `upload-zip.mjs`. Backend http://localhost:8113/typo3, fake NOVA http://localhost:4113.
+
+Both use a restricted, non-admin posting user (`nova`) seeded by `nova:poc:seed`.
+
+```bash
+docker compose -f poc/install-test/docker-compose.yml up -d --build
+NOVA_SOURCE=local docker compose -f poc/install-test/docker-compose.yml up -d --build t14   # test the working copy on TYPO3 14
+```
+

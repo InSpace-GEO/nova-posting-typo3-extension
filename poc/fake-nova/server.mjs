@@ -208,6 +208,7 @@ function adminPage() {
 <section><h2>Deliveries</h2><table><tr><th>ID</th><th>Article</th><th>Status</th><th>Events received</th><th></th></tr>${deliveries || '<tr><td colspan=5>None yet</td></tr>'}</table></section>
 <section><h2>Templates</h2><p>Defaults: ${defaults}</p><table><tr><th>ID</th><th>Name</th><th>Page type</th><th>Rev</th><th>Mapping</th></tr>${templates || '<tr><td colspan=5>None synced yet</td></tr>'}</table></section>
 <section><h2>Recent webhooks</h2><table>${state.webhooks.map((w) => `<tr><td>${w.at}</td><td>${esc(w.status)}</td></tr>`).join('') || '<tr><td>None</td></tr>'}</table>
+<form method="post" action="/admin/suspend"><p><button style="background:#eee">${state.suspended ? 'Resume site (API answers normally)' : 'Suspend site (API answers 403)'}</button></p></form>
 <form method="post" action="/admin/reset" onsubmit="return confirm('Wipe fake NOVA state?')"><p><button style="background:#eee">Reset fake NOVA state</button></p></form></section>`;
 }
 
@@ -225,11 +226,13 @@ createServer(async (req, res) => {
       res.writeHead(303, { location: '/' }); return res.end();
     }
     if (req.method === 'POST' && p === '/admin/reset') { state = empty(); save(); res.writeHead(303, { location: '/' }); return res.end(); }
+    if (req.method === 'POST' && p === '/admin/suspend') { state.suspended = !state.suspended; save(); res.writeHead(303, { location: '/' }); return res.end(); }
 
     const m = /^\/v1\/sites\/([^/]+)(\/.*)$/.exec(p);
     if (!m) return error(res, 404, 'not_found', 'No such route');
     if (!authorized(req)) return error(res, 401, 'unauthorized', 'Missing or invalid bearer token');
     if (m[1] !== SITE_ID) return error(res, 403, 'site_scope', 'Token does not cover this site');
+    if (state.suspended) return error(res, 403, 'site_suspended', 'This site is suspended in NOVA');
     const rest = m[2];
     const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req) : '';
 

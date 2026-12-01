@@ -8,7 +8,7 @@ use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
-use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
@@ -23,7 +23,7 @@ final class ImageImporter
 
     public function __construct(
         private readonly RequestFactory $requestFactory,
-        private readonly ResourceFactory $resourceFactory,
+        private readonly StorageRepository $storageRepository,
         private readonly ConnectionPool $connectionPool,
     ) {}
 
@@ -46,7 +46,10 @@ final class ImageImporter
             throw new NativeWriteFailed('image_size', 'Delivered image is empty or too large.');
         }
 
-        $storage = $this->resourceFactory->getDefaultStorage();
+        $storage = $this->storageRepository->getDefaultStorage();
+        if ($storage === null) {
+            throw new NativeWriteFailed('image_storage', 'TYPO3 has no default file storage for delivered images.');
+        }
         $existing = $this->connectionPool->getConnectionForTable('sys_file')
             ->select(['uid'], 'sys_file', ['sha1' => sha1($bytes), 'storage' => $storage->getUid(), 'missing' => 0])->fetchOne();
         if ($existing !== false) {

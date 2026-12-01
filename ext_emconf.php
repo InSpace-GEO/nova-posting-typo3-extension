@@ -8,7 +8,7 @@ $EM_CONF[$_EXTKEY] = [
     'author' => 'LUNA B.V.',
     'author_company' => 'LUNA B.V.',
     'state' => 'beta',
-    'version' => '0.1.0',
+    'version' => '0.1.1',
     'autoload' => [
         'psr-4' => ['InSpace\\NovaPublishing\\' => 'Classes/'],
     ],

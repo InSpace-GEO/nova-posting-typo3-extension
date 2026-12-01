@@ -39,8 +39,11 @@ final class DiscoveryWorker
             if ($status === 429 || $status >= 500) {
                 throw new RetryLater($status, $response->getHeaderLine('Retry-After'));
             }
+            if ($status === 401 || $status === 403) {
+                // Site paused or suspended in NOVA, or token revoked: the cursor stays, the next run tries again.
+                throw new RetryLater($status, '300');
+            }
             if ($status !== 200) {
-                // 401/403: credentials or site eligibility; needs an actionable admin state, not a retry loop.
                 throw new \RuntimeException(sprintf('Delivery feed returned HTTP %d.', $status));
             }
             $page_ = json_decode((string)$response->getBody(), true, 512, JSON_BIGINT_AS_STRING);

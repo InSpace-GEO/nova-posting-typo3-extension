@@ -60,6 +60,10 @@ final class EventOutbox
                 $update['status'] = 'accepted';
             } elseif ($code === 409 || $code === 400 || $code === 422) {
                 $update['status'] = 'needs_review'; // surface in the delivery log
+            } elseif ($code === 401 || $code === 403) {
+                // Site paused or suspended in NOVA, or token revoked: keep the receipt and retry; never exhaust it.
+                $update['attempts'] = (int)$row['attempts'];
+                $update['next_try'] = time() + 300;
             } elseif ($attempts >= self::MAX_ATTEMPTS) {
                 $update['status'] = 'exhausted';
             } else {

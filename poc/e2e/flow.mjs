@@ -1,20 +1,22 @@
 // Browser smoke test of the editor flow (both layouts). Run: poc/e2e/run.sh   Screenshots: poc/e2e/shots/
 import net from 'node:net';
 import { chromium } from 'playwright';
-// localhost:8080 inside this container → TYPO3 in the compose network (same URLs as on the host).
-net.createServer((c) => { const u = net.connect(80, 'typo3'); c.pipe(u); u.pipe(c); u.on('error', () => c.destroy()); c.on('error', () => u.destroy()); }).listen(8080);
+// localhost:<port> inside this container → TYPO3 in the compose network (same URLs as on the host).
+const PORT = Number(process.env.TYPO3_PORT ?? 8080);
+const BASE = `http://localhost:${PORT}`;
+net.createServer((c) => { const u = net.connect(80, process.env.TYPO3_HOST ?? 'typo3'); c.pipe(u); u.pipe(c); u.on('error', () => c.destroy()); c.on('error', () => u.destroy()); }).listen(PORT);
 const shot = async (page, name) => { await page.screenshot({ path: `/e2e/shots/${name}.png`, fullPage: true }); console.log('shot', name); };
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text()); });
-await page.goto('http://localhost:8080/typo3/');
+await page.goto(`${BASE}/typo3/`);
 await page.fill('#t3-username', 'admin');
 await page.fill('#t3-password', 'Nova-Poc-2026!');
 await Promise.all([page.waitForLoadState('networkidle'), page.click('#t3-login-submit')]);
 const app = page.frameLocator('iframe[name="list_frame"]');
 const settle = async (ms = 1200) => { await page.waitForTimeout(ms); await page.waitForLoadState('networkidle'); };
-await page.goto('http://localhost:8080/typo3/module/nova/layouts'); await settle();
+await page.goto(`${BASE}/typo3/module/nova/layouts`); await settle();
 await shot(page, '01-layouts');
 await app.locator('text=Start a layout').click(); await settle();
 await shot(page, '02-destination');
@@ -33,7 +35,7 @@ await shot(page, '07-synced');
 await app.locator('[data-nova-viewport="390"]').click(); await page.waitForTimeout(800);
 await shot(page, '08-mobile-preview');
 // Second layout: Service → page with content elements.
-await page.goto('http://localhost:8080/typo3/module/nova/layouts'); await settle();
+await page.goto(`${BASE}/typo3/module/nova/layouts`); await settle();
 await app.locator('text=Start a layout').click(); await settle();
 await app.locator('#nova-type').selectOption('service');
 await app.locator('input[name=destination][value=page]').check();
@@ -44,9 +46,9 @@ await shot(page, '10-page-rules');
 await app.locator('button:has-text("Save layout")').click(); await settle(2000);
 await app.locator('button:has-text("Sync as")').click(); await settle(2500);
 await shot(page, '11-page-synced');
-await page.goto('http://localhost:8080/typo3/module/nova/layouts'); await settle();
+await page.goto(`${BASE}/typo3/module/nova/layouts`); await settle();
 await shot(page, '12-layouts-list');
-await page.goto('http://localhost:8080/typo3/module/nova/connection'); await settle();
+await page.goto(`${BASE}/typo3/module/nova/connection`); await settle();
 await shot(page, '09-connection');
 await browser.close();
 process.exit(0);

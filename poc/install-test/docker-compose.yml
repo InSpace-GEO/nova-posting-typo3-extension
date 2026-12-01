@@ -1,0 +1,77 @@
+# Client-style install tests of the PUBLISHED extension (no live-mounted source).
+#   composer: TYPO3 14 LTS, `composer require inspace/nova-typo3` from Packagist
+#             backend http://localhost:8114/typo3 (admin / Nova-Poc-2026!), fake NOVA http://localhost:4114
+#   classic:  TYPO3 13.4 classic mode, release ZIP uploaded in the Extension Manager (see upload-zip.mjs)
+#             backend http://localhost:8113/typo3 (admin / Nova-Poc-2026!), fake NOVA http://localhost:4113
+# Start: docker compose -f poc/install-test/docker-compose.yml up -d --build
+#   NOVA_SOURCE=local … tests the working copy as a release candidate instead of the published package.
+name: nova-typo3-install
+
+x-nova-env: &nova-env
+  NOVA_POC_SITE_ID: 5e1f0c2a-7b3d-4c8e-9f10-2a3b4c5d6e7f
+  NOVA_POC_TOKEN: nova_pk_local_poc_token_do_not_use_elsewhere
+  NOVA_POC_WEBHOOK_SECRET: local-poc-webhook-secret
+
+services:
+  t14:
+    build: { context: ../.., dockerfile: poc/install-test/composer/Dockerfile, args: { NOVA_SOURCE: "${NOVA_SOURCE:-packagist}" } }
+    ports: ["127.0.0.1:8114:80"]
+    environment:
+      <<: *nova-env
+      NOVA_POC_SERVICE_URL: http://nova14:4010
+      SITE_BASE: http://localhost:8114/
+    volumes: [t14-var:/var/www/project/var, t14-config:/var/www/project/config, t14-fileadmin:/var/www/project/public/fileadmin]
+    depends_on: [nova14]
+
+  # Stands in for the Scheduler cron: runs the delivery command every few seconds.
+  t14-worker:
+    build: { context: ../.., dockerfile: poc/install-test/composer/Dockerfile, args: { NOVA_SOURCE: "${NOVA_SOURCE:-packagist}" } }
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        until [ -f /var/www/project/config/system/settings.php ]; do sleep 2; done
+        sleep 30
+        while true; do su -s /bin/bash www-data -c 'cd /var/www/project && vendor/bin/typo3 nova:deliveries:run' || true; sleep 5; done
+    volumes: [t14-var:/var/www/project/var, t14-config:/var/www/project/config, t14-fileadmin:/var/www/project/public/fileadmin]
+    depends_on: [t14]
+
+  nova14:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    ports: ["127.0.0.1:4114:4010"]
+    volumes: [../fake-nova:/app:ro, nova14-data:/data]
+    environment:
+      NOVA_WEBHOOK_URL: http://t14/_nova/posting/ready
+      NOVA_PUBLIC_BASE: http://nova14:4010
+
+  c13:
+    build: { context: ../.., dockerfile: poc/install-test/classic/Dockerfile }
+    ports: ["127.0.0.1:8113:80"]
+    environment:
+      SITE_BASE: http://localhost:8113/
+      NOVA_POC_SERVICE_URL: http://nova13:4010
+      <<: *nova-env
+    depends_on: [nova13, c13-db]
+
+  c13-db:
+    image: mariadb:10.11
+    environment: { MARIADB_DATABASE: typo3, MARIADB_USER: typo3, MARIADB_PASSWORD: typo3, MARIADB_ROOT_PASSWORD: local-test-only }
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+
+  nova13:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    ports: ["127.0.0.1:4113:4010"]
+    volumes: [../fake-nova:/app:ro, nova13-data:/data]
+    environment:
+      NOVA_WEBHOOK_URL: http://c13/_nova/posting/ready
+      NOVA_PUBLIC_BASE: http://nova13:4010
+
+volumes:
+  nova13-data:
+  t14-var:
+  t14-config:
+  t14-fileadmin:
+  nova14-data:

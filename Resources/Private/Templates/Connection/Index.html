@@ -43,15 +43,7 @@
                     <p class="nova-help">NOVA writes as this user; TYPO3 checks its page and table permissions.</p>
                 </div>
                 <div>
-                    <label for="pol-{site.identifier}">Publication policy</label>
-                    <select id="pol-{site.identifier}" name="publication_policy">
-                        <option value="draft_only" {f:if(condition: '{site.connection.publicationPolicy} == draft_only', then: 'selected')}>Drafts only (hidden records)</option>
-                        <option value="draft_and_publish" {f:if(condition: '{site.connection.publicationPolicy} == draft_and_publish', then: 'selected')}>Drafts, and publish when NOVA asks</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="par-{site.identifier}">Parent page for texts without a layout</label>
-                    <input id="par-{site.identifier}" name="parent_page" type="number" min="0" value="{site.connection.parentPage}" />
+                    <p class="nova-help">Draft or publish follows each article's setting in NOVA. Drafts are saved as hidden records; NOVA's demo test articles always stay drafts.</p>
                 </div>
                 <div class="nova-checkbox">
                     <label><input type="checkbox" name="paused" value="1" {f:if(condition: site.connection.paused, then: 'checked')} /> Pause writing (deliveries wait)</label>
@@ -63,12 +55,13 @@
                 </div>
                 <div class="nova-form__full nova-actions">
                     <button class="nova-button nova-button--primary" type="submit">Save NOVA connection</button>
+                    <f:if condition="{site.complete}">
+                        <button class="nova-button" type="submit" form="nova-run-{site.identifier}">Check for pending deliveries</button>
+                    </f:if>
                 </div>
             </form>
             <f:if condition="{site.complete}">
-                <form method="post" action="{f:be.uri(route: 'nova_connection', parameters: {action: 'run', connection: site.connection.uid})}">
-                    <button class="nova-button" type="submit">Check for pending deliveries</button>
-                </form>
+                <form id="nova-run-{site.identifier}" method="post" action="{f:be.uri(route: 'nova_connection', parameters: {action: 'run', connection: site.connection.uid})}"></form>
             </f:if>
         </section>
     </f:for>

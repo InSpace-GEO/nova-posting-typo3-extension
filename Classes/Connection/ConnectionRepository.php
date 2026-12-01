@@ -9,7 +9,6 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 final class ConnectionRepository
 {
     public const TABLE = 'tx_novapublishing_connection';
-    public const POLICIES = ['draft_only', 'draft_and_publish'];
 
     public function __construct(private readonly ConnectionPool $connectionPool) {}
 
@@ -62,8 +61,6 @@ final class ConnectionRepository
             'base_url' => rtrim(trim((string)($values['base_url'] ?? '')), '/'),
             'nova_site_id' => strtolower(trim((string)($values['nova_site_id'] ?? ''))),
             'posting_be_user' => (int)($values['posting_be_user'] ?? 0),
-            'parent_page' => (int)($values['parent_page'] ?? 0),
-            'publication_policy' => in_array($values['publication_policy'] ?? '', self::POLICIES, true) ? $values['publication_policy'] : 'draft_only',
             'paused' => !empty($values['paused']) ? 1 : 0,
             'updated' => time(),
         ];
@@ -107,8 +104,6 @@ final class ConnectionRepository
             token: $box->open((string)($row['token_encrypted'] ?? '')),
             webhookSecret: $box->open((string)($row['webhook_secret_encrypted'] ?? '')),
             postingBackendUser: (int)$row['posting_be_user'],
-            parentPage: (int)$row['parent_page'],
-            publicationPolicy: (string)$row['publication_policy'],
             paused: (bool)$row['paused'],
             discoveryCursor: ($row['discovery_cursor'] ?? '') !== '' ? (string)$row['discovery_cursor'] : null,
         );

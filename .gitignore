@@ -7,3 +7,6 @@
 /poc/e2e/shots/
 /poc/e2e/package-lock.json
 /dist/
+/poc/install-test/.zips/
+/poc/e2e/shots*/
+/poc/install-test/shots/

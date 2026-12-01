@@ -54,10 +54,7 @@ final class LayoutWriter implements NativeWriterInterface
         if ($existing !== null) {
             return $this->result($connection, $destination, $existing, $snapshot);
         }
-        $draft = ($snapshot['publication_status'] ?? 'draft') !== 'publish';
-        if (!$draft && $connection->publicationPolicy === 'draft_only') {
-            throw new NativeWriteFailed('policy', 'This installation only creates drafts; NOVA requested publication.');
-        }
+        $draft = PublicationIntent::isDraft($snapshot);
 
         $values = $this->resolveValues($revision, $snapshot);
         [$data, $files] = $destination === FieldCatalog::NEWS

@@ -15,7 +15,7 @@ use TYPO3\CMS\Core\Core\Bootstrap;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
-use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Resource\Enum\DuplicationBehavior;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -33,7 +33,7 @@ final class SeedCommand extends Command
         private readonly SiteFinder $siteFinder,
         private readonly SiteWriter $siteWriter,
         private readonly ConnectionPool $connectionPool,
-        private readonly ResourceFactory $resourceFactory,
+        private readonly StorageRepository $storageRepository,
         private readonly ConnectionRepository $connections,
         private readonly FileReferences $fileReferences,
     ) {
@@ -124,22 +124,71 @@ final class SeedCommand extends Command
         ];
         $this->siteWriter->write('main', $config);
 
-        $admin = (int)$this->connectionPool->getConnectionForTable('be_users')
-            ->select(['uid'], 'be_users', ['username' => 'admin'])->fetchOne();
+        $postingUser = $this->createPostingUser($root, $ids['NEW_folder'], $ids['NEW_services']);
         $this->connections->save([
             'typo3_site' => 'main',
             'base_url' => (string)getenv('NOVA_POC_SERVICE_URL'),
             'nova_site_id' => (string)getenv('NOVA_POC_SITE_ID'),
             'token' => (string)getenv('NOVA_POC_TOKEN'),
             'webhook_secret' => (string)getenv('NOVA_POC_WEBHOOK_SECRET'),
-            'posting_be_user' => $admin,
-            'parent_page' => $ids['NEW_services'],
-            'publication_policy' => 'draft_and_publish',
+            'posting_be_user' => $postingUser,
         ]);
 
-        $output->writeln(sprintf('Seeded: example page %d, example news %d, news folder %d, detail page %d.',
-            $ids['NEW_cleaning'], $ids['NEW_news'], $ids['NEW_folder'], $ids['NEW_detail']));
+        $output->writeln(sprintf('Seeded: example page %d, example news %d, news folder %d, detail page %d, posting user %d (nova).',
+            $ids['NEW_cleaning'], $ids['NEW_news'], $ids['NEW_folder'], $ids['NEW_detail'], $postingUser));
         return Command::SUCCESS;
+    }
+
+    /**
+     * A restricted posting user, set up the way a client would: no admin, one group with
+     * - page access to the site, "show + edit content" on the news folder, "show + new page +
+     *   edit page + edit content" on the services parent,
+     * - table and field rights for news, content, file references and categories,
+     * - a file mount on the folder NOVA imports images into (fileadmin/nova/).
+     */
+    private function createPostingUser(int $root, int $newsFolder, int $servicesParent): int
+    {
+        $storage = $this->storageRepository->getDefaultStorage();
+        if (!$storage->hasFolder('nova')) {
+            $storage->createFolder('nova');
+        }
+        $tables = ['pages', 'tt_content', 'tx_news_domain_model_news', 'sys_file_reference', 'sys_category'];
+        $fields = [];
+        foreach ($tables as $table) {
+            foreach ($GLOBALS['TCA'][$table]['columns'] ?? [] as $field => $config) {
+                if (!empty($config['exclude'])) {
+                    $fields[] = $table . ':' . $field;
+                }
+            }
+        }
+        $contentTypes = [];
+        foreach ($GLOBALS['TCA']['tt_content']['columns']['CType']['config']['items'] ?? [] as $item) {
+            $value = $item['value'] ?? $item[1] ?? '';
+            if (is_string($value) && $value !== '' && $value !== '--div--') {
+                $contentTypes[] = 'tt_content:CType:' . $value;
+            }
+        }
+        $ids = $this->process(['sys_filemounts' => ['NEW_mount' => [
+            'pid' => 0, 'title' => 'NOVA images', 'identifier' => $storage->getUid() . ':/nova/']]]);
+        $ids += $this->process(['be_groups' => ['NEW_group' => [
+            'pid' => 0, 'title' => 'NOVA posting',
+            'tables_select' => implode(',', $tables), 'tables_modify' => implode(',', $tables),
+            'non_exclude_fields' => implode(',', $fields),
+            'explicit_allowdeny' => implode(',', $contentTypes),
+            'pagetypes_select' => '1,254',
+            'db_mountpoints' => (string)$root,
+            'file_mountpoints' => (string)$ids['NEW_mount'],
+            'file_permissions' => 'readFolder,readFile,addFile,writeFile',
+        ]]]);
+        $ids += $this->process(['be_users' => ['NEW_user' => [
+            'pid' => 0, 'disable' => 0, 'username' => 'nova', 'password' => 'Nova-' . bin2hex(random_bytes(12)) . '!',
+            'usergroup' => (string)$ids['NEW_group'], 'options' => 3]]]);
+
+        $pages = $this->connectionPool->getConnectionForTable('pages');
+        $pages->update('pages', ['perms_groupid' => $ids['NEW_group'], 'perms_group' => 1], ['uid' => $root]);
+        $pages->update('pages', ['perms_groupid' => $ids['NEW_group'], 'perms_group' => 1 | 16], ['uid' => $newsFolder]);
+        $pages->update('pages', ['perms_groupid' => $ids['NEW_group'], 'perms_group' => 1 | 2 | 8 | 16], ['uid' => $servicesParent]);
+        return $ids['NEW_user'];
     }
 
     /** @return array<string, int> NEW id => uid */
@@ -164,7 +213,7 @@ final class SeedCommand extends Command
         }
         imagestring($img, 5, 300, 215, 'Beispielbild', imagecolorallocate($img, 255, 255, 255));
         imagepng($img, $tmp);
-        $storage = $this->resourceFactory->getDefaultStorage();
+        $storage = $this->storageRepository->getDefaultStorage();
         $folder = $storage->hasFolder('poc') ? $storage->getFolder('poc') : $storage->createFolder('poc');
         return $storage->addFile($tmp, $folder, 'beispielbild.png', DuplicationBehavior::REPLACE)->getUid();
     }
