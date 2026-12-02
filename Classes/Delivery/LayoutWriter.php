@@ -64,11 +64,23 @@ final class LayoutWriter implements NativeWriterInterface
         $actor = PostingActor::for($connection);
         $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
         $dataHandler->start($data, [], $actor);
-        $dataHandler->process_datamap();
+        try {
+            $dataHandler->process_datamap();
+        } catch (\Throwable $e) {
+            // Another extension's save hook crashed. If nothing was written, NOVA learns why.
+            if ($this->findByMarker($table, $operationMarker) === null) {
+                throw new NativeWriteFailed('typo3_refused', DataHandlerMessages::refusal(
+                    ['The save was stopped by an error: ' . $e->getMessage()]));
+            }
+            throw new NativeWriteUncertain('Save crashed after the item was created: ' . $e->getMessage());
+        }
         $ids = $dataHandler->substNEWwithIDs;
-        $uid = (int)($ids['NEW_item'] ?? 0);
-        if ($dataHandler->errorLog !== [] || $uid <= 0) {
-            throw new NativeWriteUncertain('DataHandler: ' . (implode('; ', $dataHandler->errorLog) ?: 'no record ID returned'));
+        $uid = (int)($ids['NEW_item'] ?? 0) ?: ($this->findByMarker($table, $operationMarker) ?? 0);
+        $messages = array_map(DataHandlerMessages::clean(...), $dataHandler->errorLog);
+        if ($uid <= 0) {
+            // TYPO3 refused the item (permissions, or another extension's save hook). Nothing was
+            // written: NOVA gets TYPO3's reason; the site's extension list stays on the connection screen.
+            throw new NativeWriteFailed('typo3_refused', DataHandlerMessages::refusal($messages));
         }
         // Second step: file references against the records that now exist (see FileReferences).
         // Known gap: a crash between the two steps leaves the item without its images.
@@ -76,8 +88,8 @@ final class LayoutWriter implements NativeWriterInterface
             $target['uid'] = (int)$ids[$target['uid']];
             $target['pid'] = is_string($target['pid']) ? (int)$ids[$target['pid']] : $target['pid'];
         }
-        $this->fileReferences->attach($files, $actor);
-        return $this->result($connection, $destination, $uid, $snapshot);
+        $warnings = $this->fileReferences->attach($files, $actor);
+        return $this->result($connection, $destination, $uid, $snapshot)->withWarnings([...$messages, ...$warnings]);
     }
 
     /**

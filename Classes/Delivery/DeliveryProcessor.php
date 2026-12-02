@@ -16,7 +16,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
  *
  *   discovered → fetched (raw bytes + ETag + attempt, received_complete queued)
  *             → writing (operation marker persisted BEFORE the DataHandler call)
- *             → done (publication_succeeded | publication_failed queued)
+ *             → done (publication_succeeded queued) | failed (publication_failed queued, reason shown)
  *   side exits: blocked (needs an editor/support decision), retry (transient), uncertain (reconcile)
  */
 final class DeliveryProcessor
@@ -134,9 +134,6 @@ final class DeliveryProcessor
      */
     private function publish(Connection $connection, array $job, array $snapshot): void
     {
-        if ($connection->paused) {
-            return;
-        }
         $base = fn (string $kind, array $evidence) => EventFactory::build(
             $kind, self::uuid(), $connection->novaSiteId, $snapshot, (string)$job['attempt_id'], (string)$job['delivery_etag'], $evidence,
         );
@@ -145,7 +142,7 @@ final class DeliveryProcessor
         if (!$this->layoutWriter->supports($snapshot)) {
             $message = 'No layout is synced for this content type. Set one up in NOVA → Layouts and sync it, then send the item again.';
             $this->outbox->enqueue((int)$job['uid'], $base(EventFactory::PUBLICATION_FAILED, ['reason' => 'no_layout: ' . $message]));
-            $this->update($job, ['state' => 'done', 'last_error' => $message]);
+            $this->update($job, ['state' => 'failed', 'last_error' => $message]);
             return;
         }
         $writer = $this->layoutWriter;
@@ -160,7 +157,7 @@ final class DeliveryProcessor
             $result = $writer->write($connection, $snapshot, $marker);
         } catch (NativeWriteFailed $e) {
             $this->outbox->enqueue((int)$job['uid'], $base(EventFactory::PUBLICATION_FAILED, ['reason' => $e->reason . ': ' . $e->getMessage()]));
-            $this->update($job, ['state' => 'done', 'last_error' => $e->getMessage()]);
+            $this->update($job, ['state' => 'failed', 'last_error' => $e->getMessage()]);
             return;
         }
 
@@ -172,7 +169,8 @@ final class DeliveryProcessor
             $evidence['publication'] = ['url' => $result->url, 'url_status' => $result->urlStatus];
         }
         $this->outbox->enqueue((int)$job['uid'], $base(EventFactory::PUBLICATION_SUCCEEDED, $evidence));
-        $this->update($job, ['state' => 'done', 'native_ref' => $result->publicationRef, 'last_error' => null]);
+        $this->update($job, ['state' => 'done', 'native_ref' => $result->publicationRef,
+            'last_error' => $result->warnings === [] ? null : 'Written, but TYPO3 did not save everything: ' . implode(' | ', $result->warnings)]);
     }
 
     /** @param array<string, mixed> $job */

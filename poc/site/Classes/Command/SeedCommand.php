@@ -129,7 +129,7 @@ final class SeedCommand extends Command
             'typo3_site' => 'main',
             'base_url' => (string)getenv('NOVA_POC_SERVICE_URL'),
             'nova_site_id' => (string)getenv('NOVA_POC_SITE_ID'),
-            'token' => (string)getenv('NOVA_POC_TOKEN'),
+            'api_token' => (string)getenv('NOVA_POC_TOKEN'),
             'webhook_secret' => (string)getenv('NOVA_POC_WEBHOOK_SECRET'),
             'posting_be_user' => $postingUser,
         ]);

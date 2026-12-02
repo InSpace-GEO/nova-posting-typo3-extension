@@ -6,6 +6,7 @@ namespace InSpace\NovaPublishing\Controller;
 
 use InSpace\NovaPublishing\Connection\ConnectionRepository;
 use InSpace\NovaPublishing\Delivery\DeliveryRunner;
+use InSpace\NovaPublishing\Diagnostics\SiteEnvironment;
 use InSpace\NovaPublishing\Webhook\ReadyWebhookMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -35,6 +36,7 @@ final class ConnectionController
         private readonly DeliveryRunner $runner,
         private readonly UriBuilder $uriBuilder,
         private readonly FlashMessageService $flashMessages,
+        private readonly SiteEnvironment $environment,
     ) {}
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -79,6 +81,7 @@ final class ConnectionController
             'sites' => $sites,
             'users' => $this->postingUsers(),
             'deliveryLog' => $this->deliveryLog(),
+            'siteDetails' => $this->environment->summary(4000),
         ]);
         return $view->renderResponse('Connection/Index');
     }

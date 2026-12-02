@@ -24,7 +24,8 @@ final class FileReferences
     /**
      * @param list<array{table: string, uid: int, field: string, pid: int, refs: list<array<string, mixed>>}> $targets
      */
-    public function attach(array $targets, ?BackendUserAuthentication $actor = null): void
+    /** @return list<string> TYPO3 messages for references it refused (empty when all were saved) */
+    public function attach(array $targets, ?BackendUserAuthentication $actor = null): array
     {
         $data = [];
         $i = 0;
@@ -45,14 +46,12 @@ final class FileReferences
             }
         }
         if ($data === []) {
-            return;
+            return [];
         }
         $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
         $dataHandler->start($data, [], $actor);
         $dataHandler->process_datamap();
-        if ($dataHandler->errorLog !== []) {
-            throw new NativeWriteUncertain('File references: ' . implode('; ', $dataHandler->errorLog));
-        }
+        $warnings = array_map(static fn (string $m): string => 'Images: ' . DataHandlerMessages::clean($m), $dataHandler->errorLog);
         foreach ($targets as $target) {
             $count = $this->connectionPool->getConnectionForTable('sys_file_reference')->count('uid', 'sys_file_reference', [
                 'tablenames' => $target['table'], 'fieldname' => $target['field'], 'uid_foreign' => $target['uid'], 'deleted' => 0,
@@ -61,5 +60,6 @@ final class FileReferences
             $this->connectionPool->getConnectionForTable($target['table'])
                 ->update($target['table'], [$target['field'] => $count], ['uid' => $target['uid']]);
         }
+        return $warnings;
     }
 }

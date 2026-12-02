@@ -9,7 +9,7 @@
             <div class="nova-panel__head">
                 <h2>{site.identifier} <small class="nova-mono nova-muted">{site.base}</small></h2>
                 <f:if condition="{site.complete}">
-                    <f:then><span class="nova-badge nova-badge--ok">{f:if(condition: site.connection.paused, then: 'Connected · paused', else: 'Connected')}</span></f:then>
+                    <f:then><span class="nova-badge nova-badge--ok">Connected</span></f:then>
                     <f:else><span class="nova-badge">Not connected</span></f:else>
                 </f:if>
             </div>
@@ -26,7 +26,7 @@
                 </div>
                 <div>
                     <label for="tok-{site.identifier}">API token</label>
-                    <input id="tok-{site.identifier}" name="token" type="password" autocomplete="off" placeholder="{f:if(condition: site.maskedToken, then: 'Stored: {site.maskedToken} · leave blank to keep', else: 'nova_pk_…')}" />
+                    <input id="tok-{site.identifier}" name="api_token" type="password" autocomplete="off" placeholder="{f:if(condition: site.maskedToken, then: 'Stored: {site.maskedToken} · leave blank to keep', else: 'nova_pk_…')}" />
                 </div>
                 <div>
                     <label for="sec-{site.identifier}">Webhook signing secret</label>
@@ -41,9 +41,6 @@
                         </f:for>
                     </select>
                     <p class="nova-help">NOVA writes as this user; TYPO3 checks its page and table permissions.</p>
-                </div>
-                <div class="nova-checkbox">
-                    <label><input type="checkbox" name="paused" value="1" {f:if(condition: site.connection.paused, then: 'checked')} /> Pause writing (deliveries wait)</label>
                 </div>
                 <div class="nova-form__full">
                     <label>Ready webhook notification URL</label>
@@ -86,6 +83,12 @@
             </f:then>
             <f:else><p>No deliveries yet.</p></f:else>
         </f:if>
+    </section>
+
+    <section class="nova-panel">
+        <h2>Site details <small class="nova-muted">(for NOVA support)</small></h2>
+        <p class="nova-help">If TYPO3 refuses to save an item (see the delivery log), copy this for NOVA support: it shows which extensions may be involved. It is not sent to NOVA.</p>
+        <div class="nova-copy"><code class="nova-mono" data-copy>{siteDetails}</code></div>
     </section>
 </div>
 </f:section>

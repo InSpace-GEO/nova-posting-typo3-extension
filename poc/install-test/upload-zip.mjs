@@ -27,11 +27,14 @@ await shot('c01-extension-manager');
 await app.locator('a, button').filter({ hasText: /upload extension/i }).first().click();
 await page.waitForTimeout(800);
 await app.locator('input[type=file]').setInputFiles(zip);
+// Updating an installed extension: tick "Overwrite" if TYPO3 offers it.
+const overwrite = app.locator('form:has(input[type=file]) input[type=checkbox]');
+if (await overwrite.count()) { await overwrite.first().check(); console.log('overwrite: checked'); }
 await shot('c02-upload-form');
 await app.locator('form:has(input[type=file]) [type=submit], form:has(input[type=file]) button').first().click();
 await page.waitForTimeout(6000);
 await shot('c03-after-upload');
 const text = await app.locator('body').innerText();
-console.log('RESULT', (text.match(/[^\n]*(nova_publishing|NOVA Publishing|uploaded|installed|activated|error|failed)[^\n]*/gi) || []).slice(0, 8).join(' | '));
+console.log('RESULT', (text.match(/[^\n]*(nova_publishing|NOVA Publishing|uploaded|installed|activated|updated|already|error|failed)[^\n]*/gi) || []).slice(0, 8).join(' | '));
 await browser.close();
 process.exit(0);

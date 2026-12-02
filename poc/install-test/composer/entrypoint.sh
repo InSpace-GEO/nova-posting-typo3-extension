@@ -22,6 +22,7 @@ else
     # Rebuilt container on kept volumes: restore what setup wrote outside them, apply schema changes.
     [ -f public/.htaccess ] || cp vendor/typo3/cms-install/Resources/Private/FolderStructureTemplateFiles/root-htaccess public/.htaccess
     vendor/bin/typo3 extension:setup >/dev/null || true
+    vendor/bin/typo3 cache:flush >/dev/null || true
     mkdir -p public/typo3temp
     chown -R www-data:www-data var public/fileadmin public/typo3temp config
 fi

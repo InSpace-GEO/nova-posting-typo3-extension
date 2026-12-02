@@ -8,7 +8,6 @@ CREATE TABLE tx_novapublishing_connection (
     token_encrypted text,
     webhook_secret_encrypted text,
     posting_be_user int(11) unsigned DEFAULT '0' NOT NULL,
-    paused tinyint(1) unsigned DEFAULT '0' NOT NULL,
     discovery_cursor text,
     last_discovery_at int(11) unsigned DEFAULT '0' NOT NULL,
     created int(11) unsigned DEFAULT '0' NOT NULL,

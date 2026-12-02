@@ -30,6 +30,9 @@
 .nova-button[disabled] { opacity: .5; cursor: not-allowed; }
 .nova-table { width: 100%; border-collapse: collapse; }
 .nova-table th, .nova-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--nova-border); vertical-align: top; }
+.nova-table code { overflow-wrap: anywhere; }
+.nova-table td:last-child { min-width: 260px; overflow-wrap: anywhere; }
+.nova-badge { white-space: nowrap; }
 .nova-fields { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .nova-fields dt { color: var(--nova-muted); }
 .nova-fields dd { margin: 0; overflow-wrap: anywhere; }
@@ -47,7 +50,7 @@
 .nova-steps li.is-active { border-color: var(--nova-purple); background: var(--nova-purple-wash); color: var(--nova-ink); font-weight: 600; }
 .nova-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #eceee9; font-size: 13px; }
 .nova-badge--ok, .nova-state--done { background: var(--nova-space-green); }
-.nova-state--blocked, .nova-state--uncertain { background: #fde2e1; }
+.nova-state--blocked, .nova-state--uncertain, .nova-state--failed { background: #fde2e1; }
 .nova-link { color: var(--nova-purple); margin-left: 8px; }
 .nova-button--small { min-height: 32px; padding: 0 14px; font-size: 14px; }
 .nova-button.is-active { border-color: var(--nova-purple); background: var(--nova-purple-wash); }

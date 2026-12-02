@@ -73,7 +73,7 @@ final class ReadyWebhookMiddleware implements MiddlewareInterface
             return $this->rejected($e->reason, $connection->uid);
         }
 
-        // Record even while paused or while a batch runs: the wake is a hint to poll, never lost.
+        // Record even while a batch runs: the wake is a hint to poll, never lost.
         $this->connectionPool->getConnectionForTable('tx_novapublishing_wake')->insert('tx_novapublishing_wake', [
             'connection' => $connection->uid,
             'content_id' => substr($notification['content_id'], 0, 64),

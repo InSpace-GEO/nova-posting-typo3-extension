@@ -61,10 +61,10 @@ final class ConnectionRepository
             'base_url' => rtrim(trim((string)($values['base_url'] ?? '')), '/'),
             'nova_site_id' => strtolower(trim((string)($values['nova_site_id'] ?? ''))),
             'posting_be_user' => (int)($values['posting_be_user'] ?? 0),
-            'paused' => !empty($values['paused']) ? 1 : 0,
             'updated' => time(),
         ];
-        foreach (['token' => 'token_encrypted', 'webhook_secret' => 'webhook_secret_encrypted'] as $field => $column) {
+        // Form field "api_token", not "token": TYPO3 reads a POSTed "token" as its own backend route token.
+        foreach (['api_token' => 'token_encrypted', 'webhook_secret' => 'webhook_secret_encrypted'] as $field => $column) {
             $plain = trim((string)($values[$field] ?? ''));
             if ($plain !== '') {
                 $row[$column] = $box->seal($plain);
@@ -104,7 +104,6 @@ final class ConnectionRepository
             token: $box->open((string)($row['token_encrypted'] ?? '')),
             webhookSecret: $box->open((string)($row['webhook_secret_encrypted'] ?? '')),
             postingBackendUser: (int)$row['posting_be_user'],
-            paused: (bool)$row['paused'],
             discoveryCursor: ($row['discovery_cursor'] ?? '') !== '' ? (string)$row['discovery_cursor'] : null,
         );
     }

@@ -18,7 +18,6 @@ final class Connection
         #[\SensitiveParameter] public readonly string $token,
         #[\SensitiveParameter] public readonly string $webhookSecret,
         public readonly int $postingBackendUser,
-        public readonly bool $paused,
         public readonly ?string $discoveryCursor,
     ) {}
 

@@ -50,5 +50,10 @@ await page.goto(`${BASE}/typo3/module/nova/layouts`); await settle();
 await shot(page, '12-layouts-list');
 await page.goto(`${BASE}/typo3/module/nova/connection`); await settle();
 await shot(page, '09-connection');
+// Saving the connection form must reach the controller (a POST that bounces to /login means TYPO3 rejected it).
+let saveResult = 'no POST seen';
+page.on('response', (r) => { if (r.request().method() === 'POST' && r.url().includes('nova/connection')) saveResult = (r.headers()['location'] ?? '').includes('/login') ? 'FAILED (redirected to login)' : `ok (${r.status()})`; });
+await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
+console.log('connection save:', saveResult);
 await browser.close();
 process.exit(0);

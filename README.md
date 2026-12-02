@@ -29,7 +29,9 @@ vendor/bin/typo3 extension:setup
 and choose the ZIP. TYPO3 installs and activates it, together with the Scheduler if needed.
 
 **Updates** come as new releases: `composer update inspace/nova-typo3` (Composer mode), or upload
-the new ZIP and overwrite the existing extension (classic mode).
+the new ZIP in **Admin Tools → Extensions** with *Overwrite* ticked (classic mode). Then flush all
+caches (**Admin Tools → Maintenance → Flush TYPO3 and PHP Cache**, or `typo3 cache:flush`). Until then,
+TYPO3 keeps using its compiled copy of the old version and NOVA deliveries wait; nothing is lost.
 
 ## Set up
 
@@ -63,6 +65,14 @@ the new ZIP and overwrite the existing extension (classic mode).
    4. Save, then **Sync**.
 5. **Test.** Ask NOVA for a test article as a draft. It arrives as a hidden record; check it in
    the News or Page module and in **NOVA → NOVA connection → Delivery log**, then publish it.
+
+## When an item is not written
+
+NOVA → NOVA connection → **Delivery log** shows every item NOVA sent. Items that TYPO3 refused are
+marked **failed**, with TYPO3's own reason (for example missing permissions for the posting user, or
+another extension that blocked the save). NOVA receives the same reason as *publication failed*.
+**Site details** on the same screen lists the TYPO3 and PHP version and the installed extensions;
+copy it when you contact NOVA support. It stays on your site and is not sent to NOVA.
 
 ## How it works
 
