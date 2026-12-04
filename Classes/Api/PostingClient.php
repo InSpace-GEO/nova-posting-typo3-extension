@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace InSpace\NovaPublishing\Api;
 
 use InSpace\NovaPublishing\Connection\Connection;
+use InSpace\NovaPublishing\Security\OutboundUrlGuard;
 use Psr\Http\Message\ResponseInterface;
 use TYPO3\CMS\Core\Http\RequestFactory;
 
@@ -12,13 +13,17 @@ use TYPO3\CMS\Core\Http\RequestFactory;
  * Thin client for the posting-service external API.
  *
  * Rules: bearer token server-side only; 60 req/min per token, respect Retry-After on 429;
- * keep raw response bytes for snapshot ETag checks; never follow redirects.
+ * keep raw response bytes for snapshot ETag checks; never follow redirects; https only
+ * (the token must never travel unencrypted).
  */
 final class PostingClient
 {
-    public const PLUGIN_VERSION = 'typo3-0.1.0';
+    public const PLUGIN_VERSION = 'typo3-0.1.4';
 
-    public function __construct(private readonly RequestFactory $requestFactory) {}
+    public function __construct(
+        private readonly RequestFactory $requestFactory,
+        private readonly OutboundUrlGuard $guard,
+    ) {}
 
     /** GET /v1/sites/{site}/deliveries */
     public function listDeliveries(Connection $connection, ?string $cursor, int $limit = 100): ResponseInterface
@@ -53,6 +58,12 @@ final class PostingClient
 
     private function request(Connection $connection, string $method, string $suffix, ?string $body = null, array $headers = []): ResponseInterface
     {
+        try {
+            $this->guard->assertServiceUrl($connection->baseUrl);
+        } catch (\InvalidArgumentException $e) {
+            // A connection saved before 0.1.4 may still hold an http:// URL: refuse to send the token.
+            throw new \RuntimeException($e->getMessage() . ' Update it on the NOVA connection screen.');
+        }
         $url = $connection->baseUrl . '/v1/sites/' . rawurlencode($connection->novaSiteId) . $suffix;
         $options = [
             'headers' => $headers + [

@@ -18,7 +18,9 @@ return [
     ],
     'nova_layouts' => [
         'parent' => 'nova',
-        'access' => 'user',
+        // Admins only: the field list and example preview read records outside an editor's page
+        // permissions, and Sync sends the example's kept values to NOVA.
+        'access' => 'admin',
         'path' => '/module/nova/layouts',
         'labels' => [
             'title' => 'LLL:EXT:nova_publishing/Resources/Private/Language/locallang_mod.xlf:layouts.title',

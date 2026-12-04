@@ -89,7 +89,9 @@ Scheduler: nova:deliveries:run
 - The webhook only accepts notifications signed with your site's secret, within a short time window,
   for your NOVA site. It is the only endpoint that works without a TYPO3 login, and it only
   records that new content is ready. Content is fetched by the extension itself.
-- The NOVA connection screen is for admins only. The Layouts module needs explicit module access.
+- Both NOVA modules (NOVA connection and Layouts) are for admins only.
+- The extension only talks to NOVA over **https**, and it downloads delivered images only from public
+  https addresses: never from the site's own network (localhost, private ranges, cloud metadata).
 - Content is written as the posting user, so TYPO3's own access rights apply. Existing records are
   never overwritten. An occupied URL stops the delivery and is reported to NOVA.
 - No credentials are part of this extension. They are entered per site and stored encrypted with
@@ -97,7 +99,8 @@ Scheduler: nova:deliveries:run
 
 ## Development
 
-A local demo with a fake NOVA service is in [poc/](poc/README.md).
+A local demo with a fake NOVA service is in [poc/](poc/README.md). It runs NOVA on plain http inside Docker,
+so its containers set `NOVA_PUBLISHING_ALLOW_PRIVATE_HOSTS=1`. Never set that variable on a real site.
 
 ## License
 

@@ -80,7 +80,18 @@ if (root) {
 
   const note = root.querySelector('[data-nova-preview-note]');
   let previewReady = false;
-  function explain(html) { if (note) { note.innerHTML = html; note.hidden = false; } }
+  // Builds the note from text and link parts, so URLs from the site configuration are never parsed as HTML.
+  function explain(...parts) {
+    if (!note) return;
+    note.replaceChildren(...parts.map((part) => {
+      if (typeof part === 'string') return document.createTextNode(part);
+      const el = document.createElement(part.href ? 'a' : 'code');
+      el.textContent = part.text;
+      if (part.href) { el.href = part.href; el.target = part.target || '_blank'; el.rel = 'noopener'; }
+      return el;
+    }));
+    note.hidden = false;
+  }
 
   function bindPreview() {
     let doc = null;
@@ -89,8 +100,8 @@ if (root) {
     if (!doc) {
       // Cross-origin (backend opened on another address than the site) or blocked by the browser.
       previewReady = true;
-      explain(`The preview comes from <code>${origin}</code>, a different address than this backend, so click-to-select is off. `
-        + `Use the field list, or open the backend at <a href="${origin}/typo3/" target="_top">${origin}/typo3/</a> for the interactive preview.`);
+      explain('The preview comes from ', { text: origin }, ', a different address than this backend, so click-to-select is off. '
+        + 'Use the field list, or open the backend at ', { text: `${origin}/typo3/`, href: `${origin}/typo3/`, target: '_top' }, ' for the interactive preview.');
       rows.forEach((row) => refreshRow(row));
       return;
     }
@@ -133,7 +144,7 @@ if (root) {
     try { if (iframe.contentDocument?.readyState === 'complete' && iframe.contentDocument.location.href !== 'about:blank') bindPreview(); } catch (e) { /* cross-origin: load handler explains */ }
     setTimeout(() => {
       if (!previewReady) {
-        explain(`The example page did not load in the preview. <a href="${iframe.src}" target="_blank" rel="noopener">Open it in a new tab</a> to check it is reachable; the field list still works.`);
+        explain('The example page did not load in the preview. ', { text: 'Open it in a new tab', href: iframe.src }, ' to check it is reachable; the field list still works.');
       }
     }, 10000);
     root.querySelectorAll('[data-nova-viewport]').forEach((button) => button.addEventListener('click', () => {

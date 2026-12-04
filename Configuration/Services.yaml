@@ -15,6 +15,10 @@ services:
   InSpace\NovaPublishing\Webhook\ReadyWebhookMiddleware:
     public: true
 
+  # Reads NOVA_PUBLISHING_ALLOW_PRIVATE_HOSTS (local test setups only) when it is created.
+  InSpace\NovaPublishing\Security\OutboundUrlGuard:
+    factory: ['InSpace\NovaPublishing\Security\OutboundUrlGuard', 'fromEnvironment']
+
   InSpace\NovaPublishing\Command\RunDeliveriesCommand:
     tags:
       - name: console.command

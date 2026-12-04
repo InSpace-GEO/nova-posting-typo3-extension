@@ -56,6 +56,9 @@ final class LayoutsController
         $params = array_merge($request->getQueryParams(), (array)$request->getParsedBody());
         $action = (string)($params['action'] ?? 'index');
         try {
+            if (in_array($action, ['save', 'sync'], true) && $request->getMethod() !== 'POST') {
+                throw new \RuntimeException('Saving and synchronizing only work from the form.');
+            }
             return match ($action) {
                 'destination' => $this->destination($request, $params),
                 'design' => $this->design($request, $params),

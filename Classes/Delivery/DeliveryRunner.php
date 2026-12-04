@@ -19,6 +19,7 @@ use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 final class DeliveryRunner
 {
     private const BACKSTOP_SECONDS = 900;
+    private const WAKE_RETENTION_SECONDS = 30 * 86400;
 
     public function __construct(
         private readonly ConnectionRepository $connections,
@@ -85,5 +86,13 @@ final class DeliveryRunner
         foreach ($uids as $uid) {
             $db->update('tx_novapublishing_wake', ['drained_at' => time()], ['uid' => $uid]);
         }
+        // Wakes are only "poll now" hints: drop handled ones after 30 days so the table stays small.
+        $qb = $this->connectionPool->getQueryBuilderForTable('tx_novapublishing_wake');
+        $qb->delete('tx_novapublishing_wake')
+            ->where(
+                $qb->expr()->gt('drained_at', 0),
+                $qb->expr()->lt('drained_at', $qb->createNamedParameter(time() - self::WAKE_RETENTION_SECONDS, \Doctrine\DBAL\ParameterType::INTEGER)),
+            )
+            ->executeStatement();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace InSpace\NovaPublishing\Connection;
 
+use InSpace\NovaPublishing\Security\OutboundUrlGuard;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 final class ConnectionRepository
@@ -52,13 +53,15 @@ final class ConnectionRepository
     public function save(array $values): int
     {
         $site = (string)$values['typo3_site'];
+        $baseUrl = rtrim(trim((string)($values['base_url'] ?? '')), '/');
+        OutboundUrlGuard::fromEnvironment()->assertServiceUrl($baseUrl);
         $existing = $this->connectionPool->getConnectionForTable(self::TABLE)
             ->select(['uid'], self::TABLE, ['typo3_site' => $site])->fetchOne();
         $box = SecretBox::fromGlobals();
 
         $row = [
             'typo3_site' => $site,
-            'base_url' => rtrim(trim((string)($values['base_url'] ?? '')), '/'),
+            'base_url' => $baseUrl,
             'nova_site_id' => strtolower(trim((string)($values['nova_site_id'] ?? ''))),
             'posting_be_user' => (int)($values['posting_be_user'] ?? 0),
             'updated' => time(),

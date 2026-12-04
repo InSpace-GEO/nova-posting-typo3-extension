@@ -27,6 +27,8 @@ services:
       NOVA_POC_SITE_ID: 5e1f0c2a-7b3d-4c8e-9f10-2a3b4c5d6e7f
       NOVA_POC_TOKEN: nova_pk_local_poc_token_do_not_use_elsewhere
       NOVA_POC_WEBHOOK_SECRET: local-poc-webhook-secret
+      # The fake NOVA runs on plain http inside Docker: allow it. Never set this on a real site.
+      NOVA_PUBLISHING_ALLOW_PRIVATE_HOSTS: "1"
     depends_on: [fake-nova]
 
   # Stands in for TYPO3 Scheduler/cron: drains wakes, processes jobs, replays receipts.
@@ -48,6 +50,8 @@ services:
       - typo3-var:/var/www/project/var
       - typo3-config:/var/www/project/config
       - typo3-fileadmin:/var/www/project/public/fileadmin
+    environment:
+      NOVA_PUBLISHING_ALLOW_PRIVATE_HOSTS: "1"
     depends_on: [typo3]
 
   fake-nova:

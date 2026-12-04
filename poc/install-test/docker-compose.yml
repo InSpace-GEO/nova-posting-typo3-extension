@@ -8,6 +8,8 @@
 name: nova-typo3-install
 
 x-nova-env: &nova-env
+  # The fake NOVA runs on plain http inside Docker: allow it. Never set this on a real site.
+  NOVA_PUBLISHING_ALLOW_PRIVATE_HOSTS: "1"
   NOVA_POC_SITE_ID: 5e1f0c2a-7b3d-4c8e-9f10-2a3b4c5d6e7f
   NOVA_POC_TOKEN: nova_pk_local_poc_token_do_not_use_elsewhere
   NOVA_POC_WEBHOOK_SECRET: local-poc-webhook-secret
@@ -32,6 +34,7 @@ services:
         until [ -f /var/www/project/config/system/settings.php ]; do sleep 2; done
         sleep 30
         while true; do su -s /bin/bash www-data -c 'cd /var/www/project && vendor/bin/typo3 nova:deliveries:run' || true; sleep 5; done
+    environment: *nova-env
     volumes: [t14-var:/var/www/project/var, t14-config:/var/www/project/config, t14-fileadmin:/var/www/project/public/fileadmin]
     depends_on: [t14]
 
