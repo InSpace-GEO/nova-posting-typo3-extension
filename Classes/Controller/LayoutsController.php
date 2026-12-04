@@ -10,6 +10,7 @@ use InSpace\NovaPublishing\Layout\FieldCatalog;
 use InSpace\NovaPublishing\Layout\LayoutRepository;
 use InSpace\NovaPublishing\Layout\LayoutSync;
 use InSpace\NovaPublishing\Layout\Purposes;
+use InSpace\NovaPublishing\Security\BackendAccess;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -49,6 +50,7 @@ final class LayoutsController
         private readonly UriBuilder $uriBuilder,
         private readonly FlashMessageService $flashMessages,
         private readonly RawRecords $raw,
+        private readonly BackendAccess $access,
     ) {}
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -68,6 +70,9 @@ final class LayoutsController
                 default => $this->list($request),
             };
         } catch (\Throwable $e) {
+            if (!in_array($action, ['destination', 'design', 'rules', 'save', 'sync'], true)) {
+                throw $e; // The overview itself failed: redirecting to it would loop.
+            }
             $this->flash($e->getMessage(), ContextualFeedbackSeverity::ERROR);
             return $this->redirect([]);
         }
@@ -75,7 +80,10 @@ final class LayoutsController
 
     private function list(ServerRequestInterface $request): ResponseInterface
     {
-        $layouts = $this->layouts->findAllWithState();
+        $layouts = array_values(array_filter(
+            $this->layouts->findAllWithState(),
+            fn (array $layout): bool => $this->access->canUseSite((string)$layout['typo3_site']),
+        ));
         foreach ($layouts as &$layout) {
             $layout['destinationLabel'] = FieldCatalog::DESTINATIONS[$layout['destination']]['label'] ?? $layout['destination'];
             $layout['example'] = $this->exampleTitle((string)$layout['destination'], (int)$layout['example_uid']);
@@ -89,6 +97,9 @@ final class LayoutsController
     {
         $sites = [];
         foreach ($this->siteFinder->getAllSites() as $site) {
+            if (!$this->access->canUseSite($site->getIdentifier())) {
+                continue;
+            }
             $sites[$site->getIdentifier()] = $site->getIdentifier() . ' (' . $site->getBase() . ')';
         }
         $view = $this->view($request, 'Layout setup');
@@ -117,6 +128,7 @@ final class LayoutsController
     {
         $setup = $this->setupParams($params);
         $example = (int)($params['example'] ?? 0);
+        $this->assertExample($setup['site'], $setup['destination'], $example);
         $capture = $this->catalog->capture($setup['destination'], $example);
         $layout = $this->layouts->findByExample($setup['site'], $setup['destination'], $example);
         $revision = $layout ? $this->layouts->latestRevision((int)$layout['uid']) : null;
@@ -156,6 +168,7 @@ final class LayoutsController
     {
         $setup = $this->setupParams($params);
         $example = (int)($params['example'] ?? 0);
+        $this->assertExample($setup['site'], $setup['destination'], $example);
         $capture = $this->catalog->capture($setup['destination'], $example);
 
         $rules = [];
@@ -176,7 +189,9 @@ final class LayoutsController
         $layout = $this->layouts->findByExample($setup['site'], $setup['destination'], $example);
         $layoutUid = $layout !== null ? (int)$layout['uid'] : $this->layouts->create([
             'typo3_site' => $setup['site'], 'name' => $name, 'nova_page_type' => $setup['type'],
-            'destination' => $setup['destination'], 'example_uid' => $example, 'storage_pid' => (int)($params['storage_pid'] ?? 0),
+            'destination' => $setup['destination'], 'example_uid' => $example,
+            // Not taken from the request: new items go where the example lives (LayoutWriter).
+            'storage_pid' => 0,
         ]);
         $revision = $this->layouts->addRevision($layoutUid, $capture, $rules, $name);
         $this->flash(sprintf('Saved locally as revision %d. Synchronize it so NOVA uses it.', $revision), ContextualFeedbackSeverity::OK);
@@ -186,6 +201,7 @@ final class LayoutsController
     private function doSync(array $params): ResponseInterface
     {
         $layout = $this->layouts->find((int)($params['layout'] ?? 0)) ?? throw new \RuntimeException('Layout not found.');
+        $this->access->assertSite((string)$layout['typo3_site']);
         $connection = $this->connections->findByTypo3Site((string)$layout['typo3_site']);
         if ($connection === null || !$connection->isComplete()) {
             throw new \RuntimeException('Set up the NOVA connection for this site before synchronizing.');
@@ -207,6 +223,7 @@ final class LayoutsController
             throw new \InvalidArgumentException('Choose a NOVA content type first.');
         }
         $site = $this->siteFinder->getSiteByIdentifier((string)($params['site'] ?? ''))->getIdentifier();
+        $this->access->assertSite($site);
         return ['site' => $site, 'type' => $type, 'destination' => $destination];
     }
 
@@ -234,11 +251,7 @@ final class LayoutsController
         $out = [];
         foreach ($qb->executeQuery()->fetchAllAssociative() as $row) {
             $pageUid = $destination === FieldCatalog::PAGE ? (int)$row['uid'] : (int)$row['pid'];
-            try {
-                if ($this->siteFinder->getSiteByPageId($pageUid)->getIdentifier() !== $site) {
-                    continue;
-                }
-            } catch (\Throwable) {
+            if (!$this->access->canShowPage($pageUid) || !$this->belongsToSite($site, $destination, $pageUid)) {
                 continue;
             }
             $row['path'] = $destination === FieldCatalog::PAGE ? $row['slug'] : $this->pageTitle((int)$row['pid']) . ' / ' . $row['path_segment'];
@@ -246,6 +259,36 @@ final class LayoutsController
             $out[] = $row;
         }
         return $out;
+    }
+
+    /**
+     * The example record must fit the chosen site (see belongsToSite) and sit on a page the user may show:
+     * capturing it reads the whole record.
+     */
+    private function assertExample(string $site, string $destination, int $uid): void
+    {
+        $table = FieldCatalog::DESTINATIONS[$destination]['table'];
+        $pid = $this->raw->value($table, $destination === FieldCatalog::PAGE ? 'uid' : 'pid', ['uid' => $uid]);
+        $pageUid = (int)($pid ?? 0);
+        if ($pageUid <= 0 || !$this->belongsToSite($site, $destination, $pageUid) || !$this->access->canShowPage($pageUid)) {
+            throw new \RuntimeException('Choose an example from this site that you have access to.');
+        }
+    }
+
+    /**
+     * A page example must be a page of the chosen site. A news example may sit in any storage
+     * folder: EXT:news storage is not tied to a site (one folder is often shared by several sites).
+     */
+    private function belongsToSite(string $site, string $destination, int $pageUid): bool
+    {
+        if ($destination !== FieldCatalog::PAGE) {
+            return true;
+        }
+        try {
+            return $this->siteFinder->getSiteByPageId($pageUid)->getIdentifier() === $site;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function previewUrl(string $site, string $destination, int $uid): ?string

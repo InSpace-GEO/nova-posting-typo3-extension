@@ -18,7 +18,7 @@ use TYPO3\CMS\Core\Http\RequestFactory;
  */
 final class PostingClient
 {
-    public const PLUGIN_VERSION = 'typo3-0.1.4';
+    public const PLUGIN_VERSION = 'typo3-0.1.5';
 
     public function __construct(
         private readonly RequestFactory $requestFactory,

@@ -35,6 +35,14 @@ Reset everything: `docker compose -f poc/docker-compose.yml down -v`.
 
 Browser smoke test of the editor flow (needs a fresh stack): `poc/e2e/run.sh`. Screenshots go to `poc/e2e/shots/`.
 
+Setup-user checks (`poc/e2e/setup-user.mjs`): a non-admin user granted the NOVA modules, with a DB mount on the
+news folder only, plus a second site it must not see. It checks what that user sees and that forged requests
+(another site, an example outside its pages, an admin posting user, a changed service URL without secrets,
+`storage_pid`) are refused. Seed the user, group and second site first (local test sites only), then run it in
+the Playwright image like `run.sh`, with `TYPO3_PORT`, `TYPO3_HOST` and `OTHER_SITE_NEWS` (the other site's news uid).
+`shared-news.mjs` checks (as admin) that a news layout for one site can use an example from a folder in another site's tree.
+`group-modules.mjs` prints whether the NOVA modules appear in Backend user groups → Modules (`LIST_PATH=content/records` on TYPO3 14).
+
 Unit tests: `composer install && vendor/bin/phpunit` in the repository root.
 
 ## Client-style install tests

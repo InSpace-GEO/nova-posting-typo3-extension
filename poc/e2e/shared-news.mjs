@@ -1,0 +1,30 @@
+// Admin: a news layout for one site may use an example from a storage folder in another site's tree
+// (EXT:news storage is often shared). Run against a stack with two sites (see setup-user.mjs).
+import net from 'node:net';
+import { chromium } from 'playwright';
+const PORT = Number(process.env.TYPO3_PORT ?? 8080);
+const BASE = `http://localhost:${PORT}`;
+net.createServer((c) => { const u = net.connect(80, process.env.TYPO3_HOST ?? 'typo3'); c.pipe(u); u.pipe(c); u.on('error', () => c.destroy()); c.on('error', () => u.destroy()); }).listen(PORT);
+setTimeout(() => { console.log('TIMEOUT'); process.exit(2); }, 120000);
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+await page.goto(`${BASE}/typo3/`);
+await page.fill('#t3-username', 'admin');
+await page.fill('#t3-password', 'Nova-Poc-2026!');
+await Promise.all([page.waitForLoadState('networkidle'), page.click('#t3-login-submit')]);
+const settle = async (ms = 1500) => { await page.waitForTimeout(ms); await page.waitForLoadState('networkidle'); };
+const app = page.frameLocator('iframe[name="list_frame"]');
+await page.goto(`${BASE}/typo3/module/nova/layouts`); await settle();
+await app.locator('text=Start a layout').click(); await settle();
+await app.locator('select[name=site]').selectOption('siteb');
+await app.locator('input[name=destination][value=news]').check();
+await app.locator('button:has-text("Continue")').click(); await settle();
+const text = await app.locator('body').innerText();
+const ok1 = text.includes('Fensterreinigung');
+console.log(`${ok1 ? 'PASS' : 'FAIL'} siteb layout lists news from the shared folder in main's tree`);
+await app.locator('tr:has-text("Fensterreinigung") >> text=Use this design').click(); await settle(3000);
+await app.locator('button:has-text("Save layout")').click(); await settle(2000);
+const ok2 = /Saved locally as revision/.test(await app.locator('body').innerText());
+console.log(`${ok2 ? 'PASS' : 'FAIL'} siteb layout with shared-folder example saves`);
+await browser.close();
+process.exit(ok1 && ok2 ? 0 : 1);

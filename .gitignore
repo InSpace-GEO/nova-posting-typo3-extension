@@ -10,3 +10,4 @@
 /poc/install-test/.zips/
 /poc/e2e/shots*/
 /poc/install-test/shots/
+/poc/install-test/node_modules/

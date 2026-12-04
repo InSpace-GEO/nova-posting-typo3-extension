@@ -48,9 +48,9 @@ TYPO3 keeps using its compiled copy of the old version and NOVA deliveries wait;
    - **Backend user** `nova` in that group, with *Mount from groups* for DB and file mounts.
      TYPO3 creates new users **disabled**: untick *Disable*, or NOVA reports that the posting user is
      missing or disabled.
-2. **NOVA → NOVA connection** (admins):
+2. **NOVA → NOVA connection** (admins, or a setup user, see below):
    - Enter the service URL, NOVA site ID, API token and webhook signing secret you received from NOVA.
-   - Choose the posting user. Draft or publish follows each article's setting in NOVA, like the
+   - Choose the posting user (admins and system maintainers are never offered). Draft or publish follows each article's setting in NOVA, like the
      WordPress plugin; NOVA's demo test articles always stay drafts.
    - Give NOVA the **ready webhook URL** shown on this screen.
    - With several sites in one install, set up one connection per TYPO3 site.
@@ -65,6 +65,27 @@ TYPO3 keeps using its compiled copy of the old version and NOVA deliveries wait;
    4. Save, then **Sync**.
 5. **Test.** Ask NOVA for a test article as a draft. It arrives as a hidden record; check it in
    the News or Page module and in **NOVA → NOVA connection → Delivery log**, then publish it.
+
+## Letting someone else set it up (setup user)
+
+An admin can let a normal, non-admin backend user (for example your NOVA contact) do steps 2, 4
+and 5, so no admin account has to be shared. Installing, the posting user and the Scheduler stay
+with the admin.
+
+1. **Backend group** "NOVA setup":
+   - *Modules:* NOVA Layouts and NOVA connection; plus List ("Records" in TYPO3 14) to check delivered drafts.
+   - *Access Lists → Tables (listing):* News, Page, Page Content, Category.
+   - *Mounts:* DB mount = the root page of each site to set up (this decides which sites they see),
+     plus the news storage folder if it lies outside those sites.
+2. **Page permissions** (Web → Access) on those pages: the setup user needs *Show page*. Give it
+   through *Everybody → Show page* and keep the owner group "NOVA posting": a page has one owner
+   group, and taking it away from "NOVA posting" stops deliveries.
+3. **Backend user** in that group, with *Mount from groups*. Disable or delete it when setup is done.
+
+The setup user only sees TYPO3 sites that contain one of their DB mounts, and only chooses example
+records on pages they may show. News examples may come from any storage folder, so one folder shared
+by several sites works. The setup user can't choose themselves as the posting user. A setup user decides what NOVA writes as the posting user, so give
+the module only to people you trust with the posting user's rights.
 
 ## When an item is not written
 
@@ -89,7 +110,9 @@ Scheduler: nova:deliveries:run
 - The webhook only accepts notifications signed with your site's secret, within a short time window,
   for your NOVA site. It is the only endpoint that works without a TYPO3 login, and it only
   records that new content is ready. Content is fetched by the extension itself.
-- Both NOVA modules (NOVA connection and Layouts) are for admins only.
+- The NOVA modules are for admins and for users an admin explicitly grants them to, limited to
+  their own sites and pages. The posting user can never be an admin.
+- After a change of service URL or NOVA site ID, the API token and secret must be entered again.
 - The extension only talks to NOVA over **https**, and it downloads delivered images only from public
   https addresses: never from the site's own network (localhost, private ranges, cloud metadata).
 - Content is written as the posting user, so TYPO3's own access rights apply. Existing records are

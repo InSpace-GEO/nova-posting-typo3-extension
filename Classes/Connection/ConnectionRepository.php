@@ -55,14 +55,26 @@ final class ConnectionRepository
         $site = (string)$values['typo3_site'];
         $baseUrl = rtrim(trim((string)($values['base_url'] ?? '')), '/');
         OutboundUrlGuard::fromEnvironment()->assertServiceUrl($baseUrl);
-        $existing = $this->connectionPool->getConnectionForTable(self::TABLE)
-            ->select(['uid'], self::TABLE, ['typo3_site' => $site])->fetchOne();
+        $novaSiteId = strtolower(trim((string)($values['nova_site_id'] ?? '')));
+        $stored = $this->connectionPool->getConnectionForTable(self::TABLE)
+            ->select(['uid', 'base_url', 'nova_site_id', 'token_encrypted', 'webhook_secret_encrypted'], self::TABLE, ['typo3_site' => $site])->fetchAssociative();
+        $existing = $stored === false ? false : $stored['uid'];
+        // Stored secrets only stay with the service they were issued for: after a change of service URL
+        // or NOVA site ID they must be entered again, so the token is never sent to a new address.
+        if ($stored !== false
+            && (rtrim((string)$stored['base_url'], '/') !== $baseUrl || strtolower((string)$stored['nova_site_id']) !== $novaSiteId)) {
+            foreach (['api_token' => 'token_encrypted', 'webhook_secret' => 'webhook_secret_encrypted'] as $field => $column) {
+                if ((string)$stored[$column] !== '' && trim((string)($values[$field] ?? '')) === '') {
+                    throw new \InvalidArgumentException('You changed the service URL or NOVA site ID: enter the API token and webhook signing secret again.');
+                }
+            }
+        }
         $box = SecretBox::fromGlobals();
 
         $row = [
             'typo3_site' => $site,
             'base_url' => $baseUrl,
-            'nova_site_id' => strtolower(trim((string)($values['nova_site_id'] ?? ''))),
+            'nova_site_id' => $novaSiteId,
             'posting_be_user' => (int)($values['posting_be_user'] ?? 0),
             'updated' => time(),
         ];
