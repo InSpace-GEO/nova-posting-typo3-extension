@@ -9,7 +9,9 @@ LUNA B.V. NOVA issues the connection credentials during onboarding.
 
 ## Requirements
 
-- TYPO3 **13.4 LTS** or **14**, PHP 8.2+, with the Scheduler system extension
+- TYPO3 **13.4 LTS** or **14**, PHP 8.2+, with the Scheduler system extension. Classic (ZIP) installs need
+  TYPO3 13.4.31 / 14.3.3 or newer: older releases ship a typo3/html-sanitizer with known XSS bypasses, and
+  the extension then refuses to save rich text
 - EXT:news for news destinations (optional; pages work without it)
 - The site must reach NOVA over HTTPS
 - A way to run the delivery command every minute (Scheduler cron)
@@ -41,8 +43,10 @@ TYPO3 keeps using its compiled copy of the old version and NOVA deliveries wait;
    Create it like this (admin rights are not needed):
    - **Backend group** "NOVA posting" (System → Backend Users → Backend user groups):
      - *Access Lists → Tables (listing and modify):* News, Page Content, Page, File Reference, Category.
-     - *Access Lists → Allowed excludefields:* all fields of those five tables.
-     - *Mounts and Workspaces:* DB mount = the site's root page; file mount = a mount on
+     - *Access Lists → Allowed excludefields:* all fields of those five tables. At least *hidden* (Page,
+       News) is required: without it NOVA can't save drafts and refuses the delivery.
+     - *Mounts and Workspaces:* DB mount = the site's root page (never the page tree root, and nothing in
+       another site); file mount = a mount on
        `fileadmin/nova/` (NOVA stores delivered images there) with read, add and write file rights.
    - **Page permissions** (Web → Access), for this group:
      - news storage folder: *Show page* + *Edit content*;
@@ -51,7 +55,8 @@ TYPO3 keeps using its compiled copy of the old version and NOVA deliveries wait;
      TYPO3 creates new users **disabled**: untick *Disable*, or NOVA reports that the posting user is
      missing or disabled.
 2. **NOVA → NOVA connection** (admins, or a setup user, see below):
-   - Enter the service URL, NOVA site ID, API token and webhook signing secret you received from NOVA.
+   - Enter the service URL, NOVA site ID and API token you received from NOVA, and the webhook signing
+     secret if you use the ready webhook.
    - Choose the posting user. Admins and system maintainers are never offered (see [Security](#security)
      for the full rules).
    - Draft or publish follows each article's setting in NOVA, like the WordPress plugin. NOVA's demo
@@ -89,7 +94,7 @@ with the admin.
 The setup user only sees TYPO3 sites that contain one of their DB mounts, and only chooses example
 records on pages they may show. News examples may come from any storage folder, so one folder shared
 by several sites works. A setup user can't choose themselves as the posting user, and only chooses users
-whose DB mounts lie inside their own sites (see [Security](#security)). To limit the choice further, set
+whose DB mounts lie inside their own DB mounts (see [Security](#security)). To limit the choice further, set
 [Posting user groups](#settings).
 
 ## Settings
@@ -100,10 +105,11 @@ change these, so a setup user cannot. They apply to every site in the installati
 | Setting | Default | Effect |
 |---|---|---|
 | **Draft only** | off | Every NOVA item is saved as a hidden draft, whatever NOVA asks for. An editor publishes it in TYPO3. |
-| **Posting user groups** | empty | Comma-separated backend group UIDs. When set, only users directly in one of these groups can be chosen as posting user, by anyone (admins too). |
-| **Polling only (webhook off)** | off | The ready webhook URL is switched off: TYPO3 answers it like any unknown page. The delivery job then asks NOVA for new content on every run (every minute with the Scheduler cron). Without this setting, the job relies on the webhook and checks NOVA on its own only every 15 minutes. |
+| **Posting user groups** | empty | Comma-separated backend group UIDs (numbers, e.g. `4,7`). When set, only users directly in one of these groups can be posting users, chosen by anyone (admins too); deliveries check it again. Anything that is not a UID (a group name, a typo) allows nobody and shows an error on the connection screen. |
+| **Polling only (webhook off)** | off | The ready webhook URL is switched off: TYPO3 answers it like any unknown page. The delivery job then asks NOVA for new content on every run (every minute with the Scheduler cron), and waits as long as NOVA asks when it is busy. Without this setting, the job relies on the webhook and checks NOVA on its own only every 15 minutes. The webhook signing secret is not needed. |
 
-After a change, flush caches.
+If these settings can't be read at all, the extension behaves as if *Draft only* and *Polling only* were on
+and nobody can be a posting user, until they are fixed.
 
 ## When an item is not written
 
@@ -127,15 +133,18 @@ Scheduler: nova:deliveries:run
 
 - The webhook only accepts notifications signed with your site's secret, within a short time window,
   for your NOVA site. It is the only endpoint that works without a TYPO3 login, and it only
-  records that new content is ready. Content is fetched by the extension itself. *Polling only*
-  switches it off completely.
+  records that new content is ready. Content is fetched by the extension itself. Without a stored
+  secret it accepts nothing, and *Polling only* switches it off completely.
 - The NOVA modules are for admins and for users an admin explicitly grants them to, limited to
   their own sites and pages.
 - **Posting user.** It can never be an admin, a system maintainer, a CLI user, a disabled user or the
-  user who chooses it. A user who is not an admin can only choose users whose DB mounts (their own and,
-  with *Mount from groups*, their groups') all lie inside the sites they can use themselves. *Posting user
-  groups* limits the choice to members of those groups. The list on the connection screen and the save use
-  the same check, and every delivery checks again that the posting user is not an admin or system maintainer.
+  user who chooses it, and never a user with a DB mount on the page tree root. A user who is not an admin
+  can only choose users whose DB mounts (their own and, with *Mount from groups*, their groups') all lie
+  inside their own DB mounts: the same pages or below them. *Posting user groups* limits the choice to
+  members of those groups. The list on the connection screen and the save use the same check. Every
+  delivery checks the posting user again: enabled, not an admin, system maintainer or CLI user, in
+  *Posting user groups* if set, and no DB mount on the page tree root or in another TYPO3 site than the
+  connection's. The connection screen shows when a delivery would be refused for one of these reasons.
 - **Sites.** In an installation with several sites, a delivery only uses layouts of the TYPO3 site its
   connection belongs to, and a new page is only created inside that site. This is checked on every
   delivery, not only on the layout screens.
@@ -143,13 +152,18 @@ Scheduler: nova:deliveries:run
   paragraphs, lists, emphasis, quotes, code, tables, figures, links (http, https, mailto, tel or relative)
   and images (https only). Scripts, iframes, forms, SVG, `style` and `class` attributes, event handlers and
   `javascript:` or `data:` URLs are removed. This uses typo3/html-sanitizer, the library TYPO3 core uses,
-  and does not depend on the site's RTE or frontend settings. Plain-text fields get no markup at all,
-  including markup hidden in HTML entities. Images are checked by their content, not only by the type the
+  and does not depend on the site's RTE or frontend settings. Prefixed attributes (such as `xlink:href`)
+  and namespace declarations are removed as well. Plain-text fields get no markup at all, including
+  markup hidden in HTML entities; a plain "<" in text (as in "Kinder <6 Jahre") stays. Images are checked by their content, not only by the type the
   server declares, and must be a type TYPO3 accepts (`GFX/imagefile_ext`).
 - **Publishing control.** *Draft only* keeps every item hidden until an editor publishes it in TYPO3.
+  If the posting user may not edit the *hidden* field, a draft delivery is refused rather than saved
+  visible, and after every save the extension checks that a draft really is hidden.
 - After a change of service URL or NOVA site ID, the API token and secret must be entered again.
-- The extension only talks to NOVA over **https**, and it downloads delivered images only from public
-  https addresses: never from the site's own network (localhost, private ranges, cloud metadata).
+- **Outgoing requests.** The extension only talks to NOVA over **https**, and only to a service URL whose
+  host resolves to public addresses (no "?" or "#" in it). Delivered images are downloaded only from public
+  https addresses. Neither ever goes to the site's own network (localhost, private ranges, cloud metadata,
+  including IPv6 forms of those addresses), and each connection is pinned to the address that was checked.
 - Content is written as the posting user, so TYPO3's own access rights apply. Existing records are
   never overwritten. An occupied URL stops the delivery and is reported to NOVA.
 - No credentials are part of this extension. They are entered per site and stored encrypted with

@@ -128,11 +128,7 @@ final class ImageImporter
                 'on_headers' => static fn (ResponseInterface $headers) => $limit((int)$headers->getHeaderLine('Content-Length')),
                 'progress' => static fn ($total, $downloaded) => $limit((int)$downloaded),
             ];
-            // Pin the connection to the checked address (cURL handler; TYPO3's default when ext-curl is present).
-            if ($target['ip'] !== '' && function_exists('curl_exec')) {
-                $ip = str_contains($target['ip'], ':') ? '[' . $target['ip'] . ']' : $target['ip'];
-                $options['curl'] = [CURLOPT_RESOLVE => [$target['host'] . ':' . $target['port'] . ':' . $ip]];
-            }
+            $options += OutboundUrlGuard::pinOptions($target);
             try {
                 $response = $this->requestFactory->request($url, 'GET', $options);
             } catch (\Throwable $e) {

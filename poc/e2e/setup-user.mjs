@@ -71,6 +71,10 @@ check('connection hides other site', !text.includes('siteb'));
 const users = await app.locator('select[name=posting_be_user] option').evaluateAll((els) => els.map((e) => e.textContent.trim()));
 check('posting user list has no admin', !users.some((u) => /admin/.test(u)), users.join(','));
 check('posting user list has not the own account', !users.some((u) => u.startsWith(process.env.TYPO3_USER ?? 'setup')), users.join(','));
+// "nova" is mounted on the site root: offered only when the setup user's own DB mounts include it (EXPECT_NOVA=0: mounted lower).
+const expectNova = process.env.EXPECT_NOVA !== '0';
+check(expectNova ? 'posting user inside own mounts offered' : 'posting user mounted above own mounts not offered',
+  users.some((u) => u.startsWith('nova')) === expectNova, users.join(','));
 // Forged: own account as posting user
 await app.locator('select[name=posting_be_user]').evaluate((s, uid) => { const o = document.createElement('option'); o.value = uid; o.textContent = 'self'; s.appendChild(o); s.value = uid; }, process.env.OWN_UID ?? '10');
 await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
@@ -86,7 +90,9 @@ check('posting user list has no user of another site', !users.some((u) => u.star
 await moduleUrl('connection');
 await app.locator('select[name=posting_be_user]').evaluate((s, uid) => { const o = document.createElement('option'); o.value = uid; o.textContent = 'forged'; s.appendChild(o); s.value = uid; }, process.env.OTHER_SITE_USER_UID ?? '11');
 await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
-check('posting user of another site refused', (await body()).includes('page access inside your sites'));
+check('posting user of another site refused', (await body()).includes('DB mounts inside your own'));
+// The form needs a posting user from the list, so the saves below only run when one is offered.
+if (expectNova) {
 await moduleUrl('connection');
 // URL change with blank secrets
 await app.locator('input[name=base_url]').fill('https://evil.example.com');
@@ -98,6 +104,7 @@ await moduleUrl('connection');
 await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
 text = await body();
 check('unchanged save works', text.includes('Connection saved'));
+}
 
 await browser.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

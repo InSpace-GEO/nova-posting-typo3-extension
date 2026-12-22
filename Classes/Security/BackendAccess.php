@@ -68,8 +68,12 @@ final class BackendAccess
      *
      * - never an admin, a system maintainer, a CLI user, a disabled user or the signed-in user;
      * - when the "Posting user groups" setting lists groups: only users directly in one of them;
-     * - a signed-in user who is not an admin: only users whose DB mounts all lie inside the
-     *   sites they can use themselves (or, for a mount outside every site, inside their own mounts).
+     * - never a user with a DB mount on the page tree root (it would reach every site);
+     * - a signed-in user who is not an admin: only users whose DB mounts all lie inside their own
+     *   DB mounts (the same page or below it), so they can't hand NOVA more page access than they have.
+     *
+     * Every delivery checks the posting user again (PostingActor), including that none of its DB
+     * mounts lies in another TYPO3 site than the connection's.
      *
      * @return array<int, string>
      */
@@ -102,10 +106,57 @@ final class BackendAccess
     {
         $uid = (int)$row['uid'];
         if (!self::isEligibleAccount($row, $this->currentUserUid(), self::systemMaintainers())
-            || !self::isInAllowedGroups((string)$row['usergroup'], $this->settings->postingUserGroups)) {
+            || !$this->settings->allowsPostingUserGroups((string)$row['usergroup'])) {
             return false;
         }
-        return $this->isAdmin() || $this->mountsWithinOwnSites($uid);
+        $candidate = self::loadUser($uid);
+        if ($candidate === null) {
+            return false;
+        }
+        $mounts = self::configuredMounts($candidate);
+        if (in_array(0, $mounts, true)) {
+            return false;
+        }
+        return $this->isAdmin() || $this->mountsWithinOwnMounts($mounts);
+    }
+
+    /** The delivery check (postingUserProblem) for a stored posting user, for the connection screen. */
+    public function storedPostingUserProblem(int $uid, string $typo3Site): string
+    {
+        $user = $uid > 0 ? self::loadUser($uid) : null;
+        if ($user === null || ($user->user['disable'] ?? 1)) {
+            return 'The posting user is missing or disabled.';
+        }
+        return self::postingUserProblem($user, $this->settings, $typo3Site, $this->siteFinder);
+    }
+
+    /**
+     * Why this posting user may not write for a connection to $typo3Site ('' = it may): checked on
+     * every delivery, so a user chosen under an older version, or changed since, is stopped.
+     */
+    public static function postingUserProblem(BackendUserAuthentication $user, Settings $settings, string $typo3Site, SiteFinder $siteFinder): string
+    {
+        $row = is_array($user->user) ? $user->user : [];
+        if (!self::isEligibleAccount($row, 0, self::systemMaintainers())) {
+            return 'The posting user is an admin, a system maintainer or a CLI user. Choose a normal backend user on the NOVA connection screen.';
+        }
+        if (!$settings->allowsPostingUserGroups((string)($row['usergroup'] ?? ''))) {
+            return $settings->problem !== '' ? $settings->problem : 'The posting user is not in one of the groups set in "Posting user groups".';
+        }
+        foreach (self::configuredMounts($user) as $mount) {
+            if ($mount === 0) {
+                return 'The posting user has a DB mount on the page tree root, which reaches every site. Give it mounts inside this site only.';
+            }
+            try {
+                $site = $siteFinder->getSiteByPageId($mount)->getIdentifier();
+            } catch (\Throwable) {
+                continue; // outside every site (e.g. a storage folder): not another site
+            }
+            if ($site !== $typo3Site) {
+                return sprintf('The posting user has a DB mount (page %d) in another TYPO3 site.', $mount);
+            }
+        }
+        return '';
     }
 
     /**
@@ -120,19 +171,13 @@ final class BackendAccess
             && !(bool)$row['admin'] && !str_starts_with((string)$row['username'], '_cli_');
     }
 
-    /** @param list<int> $allowedGroups empty = any group */
-    public static function isInAllowedGroups(string $usergroup, array $allowedGroups): bool
-    {
-        return $allowedGroups === [] || array_intersect(Settings::uidList($usergroup), $allowedGroups) !== [];
-    }
-
     /**
      * The DB mounts set on the user and (with "Mount from groups") its groups, before TYPO3 drops the
      * ones the user can't currently show: page permissions can change later, the mounts are the intent.
      *
      * @return list<int>
      */
-    private static function configuredMounts(BackendUserAuthentication $user): array
+    public static function configuredMounts(BackendUserAuthentication $user): array
     {
         $mounts = GeneralUtility::intExplode(',', (string)($user->user['db_mountpoints'] ?? ''), true);
         if ((new BackendGroupMountOption((int)($user->user['options'] ?? 0)))->shouldUserIncludePageMountsFromAssociatedGroups()) {
@@ -143,40 +188,31 @@ final class BackendAccess
         return array_values(array_unique($mounts));
     }
 
-    /** Every configured DB mount of the candidate lies inside the signed-in (non-admin) user's sites or mounts. */
-    private function mountsWithinOwnSites(int $candidateUid): bool
+    /** @param list<int> $mounts the candidate's configured DB mounts (none is 0) */
+    private function mountsWithinOwnMounts(array $mounts): bool
     {
         $user = $this->user();
         if ($user === null) {
             return false;
         }
-        $candidate = GeneralUtility::makeInstance(BackendUserAuthentication::class);
-        $candidate->setBeUserByUid($candidateUid);
-        if (!is_array($candidate->user)) {
-            return false;
-        }
-        $candidate->fetchGroupData();
-        $ownSites = $this->sitesOfMounts();
-        $allSites = array_map(static fn ($site) => $site->getIdentifier(), array_values($this->siteFinder->getAllSites()));
-        foreach (self::configuredMounts($candidate) as $mount) {
-            if ($mount === 0) {
-                // The whole page tree: only for a setup user who can use every site.
-                if (array_diff($allSites, $ownSites) !== []) {
-                    return false;
-                }
-                continue;
-            }
-            try {
-                $site = $this->siteFinder->getSiteByPageId($mount)->getIdentifier();
-            } catch (\Throwable) {
-                $site = null;
-            }
-            $inside = $site !== null ? in_array($site, $ownSites, true) : $user->isInWebMount($mount) !== null;
-            if (!$inside) {
+        foreach ($mounts as $mount) {
+            // Inside one of the signed-in user's DB mounts (that page or below it), as TYPO3 itself checks.
+            if ($user->isInWebMount($mount) === null) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static function loadUser(int $uid): ?BackendUserAuthentication
+    {
+        $user = GeneralUtility::makeInstance(BackendUserAuthentication::class);
+        $user->setBeUserByUid($uid);
+        if (!is_array($user->user)) {
+            return null;
+        }
+        $user->fetchGroupData();
+        return $user;
     }
 
     /** @return list<int> */

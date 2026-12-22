@@ -28,13 +28,4 @@ final class PostingUserRulesTest extends TestCase
     {
         self::assertSame($eligible, BackendAccess::isEligibleAccount($row, 2, [9]));
     }
-
-    #[Test]
-    public function allowedGroupsLimitTheChoice(): void
-    {
-        self::assertTrue(BackendAccess::isInAllowedGroups('1,4', []), 'no setting: any group');
-        self::assertTrue(BackendAccess::isInAllowedGroups('1,4', [4]));
-        self::assertFalse(BackendAccess::isInAllowedGroups('1,4', [7]));
-        self::assertFalse(BackendAccess::isInAllowedGroups('', [7]));
-    }
 }

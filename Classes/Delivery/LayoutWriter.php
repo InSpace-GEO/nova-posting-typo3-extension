@@ -10,6 +10,7 @@ use InSpace\NovaPublishing\Database\RawRecords;
 use InSpace\NovaPublishing\Layout\FieldCatalog;
 use InSpace\NovaPublishing\Layout\LayoutRepository;
 use InSpace\NovaPublishing\Layout\TemplateProjector;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -64,7 +65,10 @@ final class LayoutWriter implements NativeWriterInterface
             ? $this->newsData($layout, $structure, $revision['rules'], $values, $draft, $operationMarker)
             : $this->pageData($layout, $structure, $revision['rules'], $values, $draft, $operationMarker);
 
-        $actor = PostingActor::for($connection);
+        $actor = PostingActor::for($connection, $this->settings, $this->siteFinder);
+        if ($draft) {
+            self::assertMayHide($actor, $table);
+        }
         $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
         $dataHandler->start($data, [], $actor);
         try {
@@ -85,6 +89,9 @@ final class LayoutWriter implements NativeWriterInterface
             // written: NOVA gets TYPO3's reason; the site's extension list stays on the connection screen.
             throw new NativeWriteFailed('typo3_refused', DataHandlerMessages::refusal($messages));
         }
+        if ($draft) {
+            $this->ensureHidden($table, $uid);
+        }
         // Second step: file references against the records that now exist (see FileReferences).
         // Known gap: a crash between the two steps leaves the item without its images.
         foreach ($files as &$target) {
@@ -93,6 +100,39 @@ final class LayoutWriter implements NativeWriterInterface
         }
         $warnings = $this->fileReferences->attach($files, $actor);
         return $this->result($connection, $destination, $uid, $snapshot)->withWarnings([...$messages, ...$warnings]);
+    }
+
+    /**
+     * DataHandler silently skips fields the user may not edit, so without the "hidden" field the
+     * item would be saved visible. Refuse before writing anything.
+     *
+     * @throws NativeWriteFailed
+     */
+    private static function assertMayHide(BackendUserAuthentication $actor, string $table): void
+    {
+        $exclude = (bool)($GLOBALS['TCA'][$table]['columns']['hidden']['exclude'] ?? false);
+        if ($exclude && !$actor->check('non_exclude_fields', $table . ':hidden')) {
+            throw new NativeWriteFailed('draft_rights', sprintf(
+                'The posting user may not edit the field %s:hidden, so the item can\'t be saved as a draft. Allow that field in the posting user\'s backend group (Access Rights → Allowed excludefields).',
+                $table,
+            ));
+        }
+    }
+
+    /**
+     * After the save: a draft must really be hidden, whatever another extension's save hook did.
+     *
+     * @throws NativeWriteUncertain
+     */
+    private function ensureHidden(string $table, int $uid): void
+    {
+        if ((int)$this->raw->value($table, 'hidden', ['uid' => $uid]) === 1) {
+            return;
+        }
+        $this->connectionPool->getConnectionForTable($table)->update($table, ['hidden' => 1], ['uid' => $uid]);
+        if ((int)$this->raw->value($table, 'hidden', ['uid' => $uid]) !== 1) {
+            throw new NativeWriteUncertain(sprintf('%s:%d was saved but could not be hidden as a draft.', $table, $uid));
+        }
     }
 
     /**

@@ -3,6 +3,9 @@
 <f:section name="Content">
 <div class="nova-publishing-app">
     <f:render partial="Header" arguments="{title: 'NOVA connection'}" />
+    <f:if condition="{settingsProblem}">
+        <f:be.infobox title="NOVA extension configuration" state="2">{settingsProblem}</f:be.infobox>
+    </f:if>
 
     <f:for each="{sites}" as="site">
         <section class="nova-panel">
@@ -29,7 +32,7 @@
                     <input id="tok-{site.identifier}" name="api_token" type="password" autocomplete="off" placeholder="{f:if(condition: site.maskedToken, then: 'Stored: {site.maskedToken} · leave blank to keep', else: 'nova_pk_…')}" />
                 </div>
                 <div>
-                    <label for="sec-{site.identifier}">Webhook signing secret</label>
+                    <label for="sec-{site.identifier}">Webhook signing secret <small class="nova-muted">(optional)</small></label>
                     <input id="sec-{site.identifier}" name="webhook_secret" type="password" autocomplete="off" placeholder="{f:if(condition: site.hasSecret, then: 'Stored · leave blank to keep', else: 'From NOVA onboarding')}" />
                 </div>
                 <div>
@@ -41,11 +44,19 @@
                         </f:for>
                     </select>
                     <p class="nova-help">NOVA writes as this user; TYPO3 checks its page and table permissions.</p>
+                    <f:if condition="{site.postingUserProblem}">
+                        <p class="nova-help nova-help--error">Deliveries are refused: {site.postingUserProblem}</p>
+                    </f:if>
                 </div>
                 <div class="nova-form__full">
                     <label>Ready webhook notification URL</label>
-                    <div class="nova-copy"><code class="nova-mono" data-copy>{site.webhookUrl}</code></div>
-                    <p class="nova-help">Give this URL to NOVA during onboarding.</p>
+                    <f:if condition="{pollingOnly}">
+                        <f:then><p class="nova-help">Off ("Polling only" is set): this site asks NOVA for new content on every delivery job run.</p></f:then>
+                        <f:else>
+                            <div class="nova-copy"><code class="nova-mono" data-copy>{site.webhookUrl}</code></div>
+                            <p class="nova-help">Give this URL to NOVA during onboarding. Without a signing secret the webhook accepts nothing; the delivery job then finds new content within 15 minutes.</p>
+                        </f:else>
+                    </f:if>
                 </div>
                 <div class="nova-form__full nova-actions">
                     <button class="nova-button nova-button--primary" type="submit">Save NOVA connection</button>
