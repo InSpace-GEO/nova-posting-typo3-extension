@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace InSpace\NovaPublishing\Delivery;
 
+use InSpace\NovaPublishing\Configuration\Settings;
 use InSpace\NovaPublishing\Connection\Connection;
 use InSpace\NovaPublishing\Connection\ConnectionRepository;
 use InSpace\NovaPublishing\Event\EventOutbox;
@@ -13,8 +14,8 @@ use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 
 /**
  * One batch for one connection, under one lock (as the WordPress plugin does):
- * discover when a wake is pending, the backstop is due or an admin asked → process
- * jobs → replay the event outbox.
+ * discover when a wake is pending, the backstop is due or an admin asked (with "Polling only":
+ * on every run) → process jobs → replay the event outbox.
  */
 final class DeliveryRunner
 {
@@ -28,6 +29,7 @@ final class DeliveryRunner
         private readonly EventOutbox $outbox,
         private readonly ConnectionPool $connectionPool,
         private readonly LockFactory $lockFactory,
+        private readonly Settings $settings,
     ) {}
 
     /** @return list<string> log lines */
@@ -49,7 +51,8 @@ final class DeliveryRunner
         $log = [];
         try {
             $wakes = $this->pendingWakes($connection->uid);
-            $due = time() - $this->connections->lastDiscoveryAt($connection->uid) > self::BACKSTOP_SECONDS;
+            $due = $this->settings->pollingOnly
+                || time() - $this->connections->lastDiscoveryAt($connection->uid) > self::BACKSTOP_SECONDS;
             if ($forceDiscovery || $wakes !== [] || $due) {
                 try {
                     $fresh = $this->connections->findByUid($connection->uid) ?? $connection; // current cursor

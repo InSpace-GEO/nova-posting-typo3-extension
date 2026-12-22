@@ -17,6 +17,7 @@ services:
       - ../Resources:/ext/Resources
       - ../ext_tables.sql:/ext/ext_tables.sql
       - ../ext_emconf.php:/ext/ext_emconf.php
+      - ../ext_conf_template.txt:/ext/ext_conf_template.txt
       - ./site:/poc-site
       # TYPO3 state (DB, config, fileadmin) survives restarts; `docker compose down -v` wipes it.
       - typo3-var:/var/www/project/var

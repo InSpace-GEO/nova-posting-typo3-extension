@@ -1,0 +1,6 @@
+# cat=security; type=boolean; label=Draft only: Save every NOVA item as a hidden draft, whatever NOVA asks for. An editor publishes it in TYPO3.
+forceDraft = 0
+# cat=security; type=string; label=Posting user groups: Comma-separated UIDs of backend user groups. When set, only members of these groups can be chosen as posting user.
+postingUserGroups =
+# cat=security; type=boolean; label=Polling only (webhook off): The ready webhook URL is switched off (TYPO3 answers it like any unknown page). The delivery job then asks NOVA for new content on every run instead of waiting for a notification.
+pollingOnly = 0

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace InSpace\NovaPublishing\Delivery;
 
+use InSpace\NovaPublishing\Configuration\Settings;
 use InSpace\NovaPublishing\Connection\Connection;
 use InSpace\NovaPublishing\Database\RawRecords;
 use InSpace\NovaPublishing\Layout\FieldCatalog;
@@ -31,6 +32,7 @@ final class LayoutWriter implements NativeWriterInterface
         private readonly SiteFinder $siteFinder,
         private readonly RawRecords $raw,
         private readonly FileReferences $fileReferences,
+        private readonly Settings $settings,
     ) {}
 
     public function supports(array $snapshot): bool
@@ -54,7 +56,8 @@ final class LayoutWriter implements NativeWriterInterface
         if ($existing !== null) {
             return $this->result($connection, $destination, $existing, $snapshot);
         }
-        $draft = PublicationIntent::isDraft($snapshot);
+        $this->assertLayoutOfSite($connection, $layout, $structure, $destination);
+        $draft = PublicationIntent::isDraft($snapshot, $this->settings->forceDraft);
 
         $values = $this->resolveValues($revision, $snapshot);
         [$data, $files] = $destination === FieldCatalog::NEWS
@@ -93,6 +96,38 @@ final class LayoutWriter implements NativeWriterInterface
     }
 
     /**
+     * In a TYPO3 install with several sites, a delivery may only use a layout of the site its
+     * connection belongs to, and a new page may only be created inside that site. News storage
+     * folders are not tied to a site (one folder is often shared by several sites), so news
+     * layouts are checked by their site only.
+     *
+     * @throws NativeWriteFailed
+     */
+    private function assertLayoutOfSite(Connection $connection, ?array $layout, array $structure, string $destination): void
+    {
+        if ($layout === null) {
+            throw new NativeWriteFailed('layout_site', 'The layout of this delivery was deleted in TYPO3.');
+        }
+        if ((string)$layout['typo3_site'] !== $connection->typo3Site) {
+            throw new NativeWriteFailed('layout_site', sprintf(
+                'The layout belongs to TYPO3 site "%s", not to "%s" that this connection serves.', $layout['typo3_site'], $connection->typo3Site));
+        }
+        if ($destination !== FieldCatalog::PAGE) {
+            return;
+        }
+        $pid = (int)$layout['storage_pid'] ?: (int)($structure['record']['pid'] ?? 0);
+        try {
+            $pageSite = $this->siteFinder->getSiteByPageId($pid)->getIdentifier();
+        } catch (\Throwable) {
+            $pageSite = null;
+        }
+        if ($pageSite !== $connection->typo3Site) {
+            throw new NativeWriteFailed('layout_site', sprintf(
+                'The page would be created under page %d, which is not part of TYPO3 site "%s".', $pid, $connection->typo3Site));
+        }
+    }
+
+    /**
      * Delivered value per field key, converted to the native field type.
      * @return array<string, mixed>
      */
@@ -112,11 +147,14 @@ final class LayoutWriter implements NativeWriterInterface
                 continue; // absent optional value: leave the field empty rather than inventing one
             }
             $raw = is_array($raw) ? (string)reset($raw) : (string)$raw;
+            // Delivered content is cleaned before it is saved (see ContentSanitizer).
             $values[$key] = match ($field['type']) {
-                'rich_text' => $raw,
-                'image' => ['file' => $this->images->import($raw), 'alt' => trim((string)($snapshot['content'][TemplateProjector::altFieldId($key)] ?? ''))],
+                'rich_text' => ContentSanitizer::richText($raw),
+                'image' => ['file' => $this->images->import($raw), 'alt' => ContentSanitizer::plainText((string)($snapshot['content'][TemplateProjector::altFieldId($key)] ?? ''))],
                 'slug' => self::slugSegment($raw),
-                default => trim(html_entity_decode(strip_tags(preg_replace('#</(p|h[1-6]|li)>#i', '$0 ', $raw)), ENT_QUOTES | ENT_HTML5)),
+                'text' => ContentSanitizer::plainText($raw),
+                // Layouts only map purposes that fit text, rich text, image or slug fields (Purposes::fits).
+                default => throw new NativeWriteFailed('field_type', sprintf('NOVA cannot write into "%s" (field type %s).', $field['label'], $field['type'])),
             };
         }
         return $values;

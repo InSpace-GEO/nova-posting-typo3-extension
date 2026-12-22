@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace InSpace\NovaPublishing\Webhook;
 
+use InSpace\NovaPublishing\Configuration\Settings;
 use InSpace\NovaPublishing\Connection\ConnectionRepository;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -23,6 +24,9 @@ use TYPO3\CMS\Core\Http\Response;
  *
  * Every rejection is the same empty 401, so a caller learns nothing about which sites exist
  * or why a notification failed; the reason is only logged.
+ *
+ * With the "Polling only" setting the endpoint is off: the request goes on to TYPO3 like any
+ * other URL, and the delivery job asks NOVA for new content on every run instead.
  */
 final class ReadyWebhookMiddleware implements MiddlewareInterface
 {
@@ -33,11 +37,12 @@ final class ReadyWebhookMiddleware implements MiddlewareInterface
         private readonly ConnectionRepository $connections,
         private readonly ConnectionPool $connectionPool,
         private readonly LoggerInterface $logger,
+        private readonly Settings $settings,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if (!str_ends_with(rtrim($request->getUri()->getPath(), '/'), self::PATH_SUFFIX)) {
+        if ($this->settings->pollingOnly || !str_ends_with(rtrim($request->getUri()->getPath(), '/'), self::PATH_SUFFIX)) {
             return $handler->handle($request);
         }
         if ($request->getMethod() !== 'POST') {

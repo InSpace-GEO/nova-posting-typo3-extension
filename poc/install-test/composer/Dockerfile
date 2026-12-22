@@ -21,7 +21,7 @@ ARG NOVA_SOURCE=packagist
 COPY Classes /ext-src/Classes
 COPY Configuration /ext-src/Configuration
 COPY Resources /ext-src/Resources
-COPY composer.json ext_emconf.php ext_tables.sql LICENSE.txt /ext-src/
+COPY composer.json ext_emconf.php ext_tables.sql ext_conf_template.txt LICENSE.txt /ext-src/
 COPY poc/site /poc-site
 COPY poc/install-test/composer/composer.json /var/www/project/composer.json
 WORKDIR /var/www/project

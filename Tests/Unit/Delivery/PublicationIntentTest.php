@@ -29,4 +29,11 @@ final class PublicationIntentTest extends TestCase
     {
         self::assertSame($draft, PublicationIntent::isDraft($snapshot));
     }
+
+    #[Test]
+    public function draftOnlySettingOverridesPublish(): void
+    {
+        self::assertTrue(PublicationIntent::isDraft(['publication_status' => 'publish', 'url' => '/blog/a'], true));
+        self::assertTrue(PublicationIntent::isDraft(['publication_status' => 'draft', 'url' => '/blog/a'], true));
+    }
 }
