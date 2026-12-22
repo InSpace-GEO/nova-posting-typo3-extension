@@ -55,6 +55,7 @@ final class ImageImporter
             if ($size === 0 || $size > self::MAX_BYTES) {
                 throw new NativeWriteFailed('image_size', $size === 0 ? 'Delivered image is empty.' : 'Delivered image is too large.');
             }
+            $type = self::sniffedType($tmp, $type);
 
             $storage = $this->storageRepository->getDefaultStorage();
             if ($storage === null) {
@@ -75,6 +76,28 @@ final class ImageImporter
                 GeneralUtility::unlink_tempfile($tmp);
             }
         }
+    }
+
+    /**
+     * The type the file's bytes show, not just what the server declared: it must be a supported
+     * image type, and TYPO3 must accept its extension as an image
+     * ($GLOBALS['TYPO3_CONF_VARS']['GFX']['imagefile_ext']). The file is named after this type, so
+     * a mislabelled JPEG served as PNG still works, but markup or a script served as an image never does.
+     *
+     * @throws NativeWriteFailed
+     */
+    public static function sniffedType(string $file, string $declared): string
+    {
+        $sniffed = strtolower((string)(new \finfo(FILEINFO_MIME_TYPE))->file($file));
+        if (!isset(self::TYPES[$sniffed])) {
+            throw new NativeWriteFailed('image_type', sprintf('Delivered image (declared %s) is not a supported image; its content looks like %s.', $declared, $sniffed ?: 'unknown'));
+        }
+        $allowed = array_map(trim(...), explode(',', strtolower((string)($GLOBALS['TYPO3_CONF_VARS']['GFX']['imagefile_ext'] ?? 'gif,jpg,jpeg,png,webp'))));
+        $extension = self::TYPES[$sniffed];
+        if (!in_array($extension, $allowed, true) && !($extension === 'jpg' && in_array('jpeg', $allowed, true))) {
+            throw new NativeWriteFailed('image_type', sprintf('This TYPO3 site does not accept .%s images (GFX imagefile_ext).', $extension));
+        }
+        return $sniffed;
     }
 
     /**

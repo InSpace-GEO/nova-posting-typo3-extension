@@ -1,4 +1,5 @@
 // Non-admin "setup user" (granted the NOVA modules, DB mount on the news folder only).
+// Also seed "siteb-editor" (OTHER_SITE_USER_UID, default 11): a non-admin whose DB mount is the second site's root.
 // Checks what it can do, and that forged requests outside its access are refused.
 // Run: docker run ... node setup-user.mjs   (see run.sh). Needs the setup user + second site seeded.
 import net from 'node:net';
@@ -80,6 +81,13 @@ await app.locator('select[name=posting_be_user]').evaluate((s) => { const o = do
 await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
 text = await body();
 check('admin posting user refused', text.includes('not an admin'));
+// A user whose page access lies in a site the setup user can't use: not offered, and refused when forged
+check('posting user list has no user of another site', !users.some((u) => u.startsWith('siteb-editor')), users.join(','));
+await moduleUrl('connection');
+await app.locator('select[name=posting_be_user]').evaluate((s, uid) => { const o = document.createElement('option'); o.value = uid; o.textContent = 'forged'; s.appendChild(o); s.value = uid; }, process.env.OTHER_SITE_USER_UID ?? '11');
+await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);
+check('posting user of another site refused', (await body()).includes('page access inside your sites'));
+await moduleUrl('connection');
 // URL change with blank secrets
 await app.locator('input[name=base_url]').fill('https://evil.example.com');
 await app.locator('button:has-text("Save NOVA connection")').click(); await settle(2000);

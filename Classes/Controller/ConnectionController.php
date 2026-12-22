@@ -51,7 +51,7 @@ final class ConnectionController
                 // None chosen yet is fine (the connection stays incomplete); a chosen one must be allowed.
                 $postingUser = (int)($params['posting_be_user'] ?? 0);
                 if ($postingUser !== 0 && !$this->access->isAllowedPostingUser($postingUser)) {
-                    throw new \RuntimeException('Choose a posting user that is enabled and not an admin.');
+                    throw new \RuntimeException('Choose a posting user from the list: enabled, not an admin, in an allowed group and with page access inside your sites.');
                 }
                 $this->connections->save($params);
                 $this->flash('Connection saved. Stored secrets were kept where the fields were left blank.', ContextualFeedbackSeverity::OK);
@@ -95,29 +95,11 @@ final class ConnectionController
         $view->setTitle('NOVA', 'NOVA connection');
         $view->assignMultiple([
             'sites' => $sites,
-            'users' => $this->postingUsers(),
+            'users' => $this->access->postingUserCandidates(),
             'deliveryLog' => $this->deliveryLog($visibleConnections),
             'siteDetails' => $this->environment->summary(4000),
         ]);
         return $view->renderResponse('Connection/Index');
-    }
-
-    /** @return array<int, string> */
-    private function postingUsers(): array
-    {
-        $users = [];
-        $rows = $this->connectionPool->getConnectionForTable('be_users')
-            ->select(['uid', 'username', 'realName', 'admin'], 'be_users', ['disable' => 0, 'deleted' => 0], [], ['username' => 'ASC'])->fetchAllAssociative();
-        $maintainers = BackendAccess::systemMaintainers();
-        foreach ($rows as $row) {
-            // NOVA writes with the posting user's rights: admins, system maintainers and the signed-in user are never offered.
-            if (str_starts_with((string)$row['username'], '_cli_') || $row['admin'] || in_array((int)$row['uid'], $maintainers, true)
-                || (int)$row['uid'] === $this->access->currentUserUid()) {
-                continue;
-            }
-            $users[(int)$row['uid']] = $row['username'] . ($row['realName'] ? ' (' . $row['realName'] . ')' : '');
-        }
-        return $users;
     }
 
     /**

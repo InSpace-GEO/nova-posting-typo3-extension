@@ -19,6 +19,10 @@ services:
   InSpace\NovaPublishing\Security\OutboundUrlGuard:
     factory: ['InSpace\NovaPublishing\Security\OutboundUrlGuard', 'fromEnvironment']
 
+  # Extension Configuration (ext_conf_template.txt), read when the service is created.
+  InSpace\NovaPublishing\Configuration\Settings:
+    factory: ['InSpace\NovaPublishing\Configuration\Settings', 'load']
+
   InSpace\NovaPublishing\Command\RunDeliveriesCommand:
     tags:
       - name: console.command

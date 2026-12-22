@@ -24,7 +24,7 @@ COPY composer.json /ext/composer.json
 COPY Classes /ext/Classes
 COPY Configuration /ext/Configuration
 COPY Resources /ext/Resources
-COPY ext_emconf.php ext_tables.sql /ext/
+COPY ext_emconf.php ext_tables.sql ext_conf_template.txt /ext/
 COPY poc/site /poc-site
 COPY poc/typo3/composer.json /var/www/project/composer.json
 

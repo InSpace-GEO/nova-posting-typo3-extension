@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace InSpace\NovaPublishing\Layout;
 
 use InSpace\NovaPublishing\Database\RawRecords;
+use InSpace\NovaPublishing\Delivery\ContentSanitizer;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 
@@ -139,7 +140,7 @@ final class FieldCatalog
         $sample = match ($type) {
             'image' => $this->firstFileName($table, $uid, $column),
             'relation' => $this->categoryTitles($table, $uid),
-            default => trim(html_entity_decode(strip_tags(str_replace(['</p>', '<br>', '</li>', '</h2>', '</h3>'], ' ', (string)$value)), ENT_QUOTES | ENT_HTML5)),
+            default => ContentSanitizer::plainText((string)$value),
         };
         return [
             'key' => "$table:$uid:$column",
