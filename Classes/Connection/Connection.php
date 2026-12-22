@@ -21,10 +21,10 @@ final class Connection
         public readonly ?string $discoveryCursor,
     ) {}
 
+    /** Enough to poll NOVA and write deliveries. The webhook secret is optional (only the ready webhook needs it). */
     public function isComplete(): bool
     {
-        return $this->baseUrl !== '' && $this->novaSiteId !== '' && $this->token !== ''
-            && $this->webhookSecret !== '' && $this->postingBackendUser > 0;
+        return $this->baseUrl !== '' && $this->novaSiteId !== '' && $this->token !== '' && $this->postingBackendUser > 0;
     }
 
     public function maskedToken(): string

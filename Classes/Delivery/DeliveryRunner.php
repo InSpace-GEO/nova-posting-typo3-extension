@@ -11,6 +11,7 @@ use InSpace\NovaPublishing\Event\EventOutbox;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
+use TYPO3\CMS\Core\Registry;
 
 /**
  * One batch for one connection, under one lock (as the WordPress plugin does):
@@ -21,6 +22,9 @@ final class DeliveryRunner
 {
     private const BACKSTOP_SECONDS = 900;
     private const WAKE_RETENTION_SECONDS = 30 * 86400;
+    private const REGISTRY = 'tx_novapublishing';
+    private const DEFAULT_WAIT_SECONDS = 60;
+    private const MAX_WAIT_SECONDS = 3600;
 
     public function __construct(
         private readonly ConnectionRepository $connections,
@@ -30,6 +34,7 @@ final class DeliveryRunner
         private readonly ConnectionPool $connectionPool,
         private readonly LockFactory $lockFactory,
         private readonly Settings $settings,
+        private readonly Registry $registry,
     ) {}
 
     /** @return list<string> log lines */
@@ -53,13 +58,17 @@ final class DeliveryRunner
             $wakes = $this->pendingWakes($connection->uid);
             $due = $this->settings->pollingOnly
                 || time() - $this->connections->lastDiscoveryAt($connection->uid) > self::BACKSTOP_SECONDS;
-            if ($forceDiscovery || $wakes !== [] || $due) {
+            $notBefore = (int)$this->registry->get(self::REGISTRY, 'discovery_not_before_' . $connection->uid, 0);
+            if (!$forceDiscovery && time() < $notBefore) {
+                $log[] = sprintf('NOVA asked to wait; next check after %s.', date('H:i:s', $notBefore));
+            } elseif ($forceDiscovery || $wakes !== [] || $due) {
                 try {
                     $fresh = $this->connections->findByUid($connection->uid) ?? $connection; // current cursor
                     $found = $this->discovery->discover($fresh);
                     $this->markDrained($wakes);
                     $log[] = sprintf('Discovery: %d announcement(s).', $found);
                 } catch (RetryLater $e) {
+                    $this->registry->set(self::REGISTRY, 'discovery_not_before_' . $connection->uid, time() + self::waitSeconds($e->retryAfter));
                     $log[] = $e->getMessage();
                 } catch (\RuntimeException $e) {
                     $log[] = 'Discovery failed: ' . $e->getMessage();
@@ -71,6 +80,20 @@ final class DeliveryRunner
             $lock->release();
         }
         return $log;
+    }
+
+    /** Retry-After in seconds or as an HTTP date; without one, a minute. */
+    public static function waitSeconds(string $retryAfter, ?int $now = null): int
+    {
+        $now ??= time();
+        $value = trim($retryAfter);
+        if (ctype_digit($value)) {
+            $seconds = (int)$value;
+        } else {
+            $date = $value !== '' ? strtotime($value) : false;
+            $seconds = $date !== false ? $date - $now : self::DEFAULT_WAIT_SECONDS;
+        }
+        return max(self::DEFAULT_WAIT_SECONDS, min(self::MAX_WAIT_SECONDS, $seconds));
     }
 
     /** @return list<int> */

@@ -33,6 +33,9 @@ final class ContentSanitizerTest extends TestCase
         yield 'http image' => ['<img src="http://example.com/a.png" alt="x">', ['<img']];
         yield 'form' => ['<form action="https://evil.example"><input name="a"></form>', ['<form', '<input']];
         yield 'encoded javascript link' => ['<a href="jav&#x09;ascript:alert(1)">x</a>', ['ascript:']];
+        yield 'prefixed event handler' => ['<p xmlns:x="a" x:onclick="alert(1)">t</p>', ['onclick', 'xmlns']];
+        yield 'prefixed link' => ['<p xlink:href="javascript:alert(1)">t</p>', ['xlink', 'javascript:']];
+        yield 'namespace declaration payload' => ['<div xmlns:x="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;">t</div>', ['xmlns', 'onerror', '<img']];
     }
 
     #[Test]
@@ -61,6 +64,14 @@ final class ContentSanitizerTest extends TestCase
         yield 'control characters removed' => ["A\x00B\x07C", 'ABC'];
         yield 'line breaks kept' => ["Line 1\nLine 2", "Line 1\nLine 2"];
         yield 'plain text unchanged' => ['Fensterreinigung in München: 5 Tipps', 'Fensterreinigung in München: 5 Tipps'];
+        yield 'encoded less-than kept' => ['Kinder &lt;6 Jahre: Eintritt frei', 'Kinder <6 Jahre: Eintritt frei'];
+        yield 'encoded less-than before a symbol kept' => ['Prijzen &lt;€50 en meer', 'Prijzen <€50 en meer'];
+        yield 'raw comparison kept' => ['a < b and c > d', 'a < b and c > d'];
+        yield 'raw less-than kept' => ['Kinder <6 Jahre: Eintritt frei', 'Kinder <6 Jahre: Eintritt frei'];
+        yield 'raw less-than before a symbol kept' => ['Preise <€50', 'Preise <€50'];
+        yield 'comment removed' => ['a<!-- hidden -->b', 'ab'];
+        yield 'unclosed tag removed' => ['Text <script src=x', 'Text'];
+        yield 'encoded tag with attributes removed' => ['&lt;img src=x onerror=alert(1)&gt;ok', 'ok'];
     }
 
     #[Test]
@@ -68,5 +79,20 @@ final class ContentSanitizerTest extends TestCase
     public function plainTextHasNoMarkup(string $value, string $expected): void
     {
         self::assertSame($expected, ContentSanitizer::plainText($value));
+    }
+
+    #[Test]
+    public function aValidLinkSurvivesAnInvalidPrefixedOne(): void
+    {
+        self::assertSame(
+            '<a href="https://example.com/ok">t</a>',
+            ContentSanitizer::richText('<a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="javascript:alert(1)" href="https://example.com/ok">t</a>'),
+        );
+    }
+
+    #[Test]
+    public function theInstalledHtmlSanitizerIsPatched(): void
+    {
+        self::assertTrue(ContentSanitizer::isPatchedLibrary());
     }
 }

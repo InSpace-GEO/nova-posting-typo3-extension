@@ -64,6 +64,10 @@ final class ReadyWebhookMiddleware implements MiddlewareInterface
         if ($connection === null || !$connection->isComplete()) {
             return $this->rejected('unknown_site');
         }
+        if ($connection->webhookSecret === '') {
+            // No secret stored (polling setups): nothing can be verified, so nothing is accepted.
+            return $this->rejected('no_secret', $connection->uid);
+        }
 
         try {
             $notification = ReadyNotificationVerifier::verify(

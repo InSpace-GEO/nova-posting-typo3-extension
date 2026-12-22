@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace InSpace\NovaPublishing\Controller;
 
+use InSpace\NovaPublishing\Configuration\Settings;
 use InSpace\NovaPublishing\Connection\ConnectionRepository;
 use InSpace\NovaPublishing\Delivery\DeliveryRunner;
 use InSpace\NovaPublishing\Diagnostics\SiteEnvironment;
@@ -39,6 +40,7 @@ final class ConnectionController
         private readonly FlashMessageService $flashMessages,
         private readonly SiteEnvironment $environment,
         private readonly BackendAccess $access,
+        private readonly Settings $settings,
     ) {}
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -51,7 +53,7 @@ final class ConnectionController
                 // None chosen yet is fine (the connection stays incomplete); a chosen one must be allowed.
                 $postingUser = (int)($params['posting_be_user'] ?? 0);
                 if ($postingUser !== 0 && !$this->access->isAllowedPostingUser($postingUser)) {
-                    throw new \RuntimeException('Choose a posting user from the list: enabled, not an admin, in an allowed group and with page access inside your sites.');
+                    throw new \RuntimeException('Choose a posting user from the list: enabled, not an admin, in an allowed group and with DB mounts inside your own.');
                 }
                 $this->connections->save($params);
                 $this->flash('Connection saved. Stored secrets were kept where the fields were left blank.', ContextualFeedbackSeverity::OK);
@@ -85,6 +87,9 @@ final class ConnectionController
                 'complete' => $connection?->isComplete() ?? false,
                 'maskedToken' => $connection?->maskedToken() ?? '',
                 'hasSecret' => ($connection?->webhookSecret ?? '') !== '',
+                // Deliveries check the posting user again; say now if they would be refused.
+                'postingUserProblem' => ($connection?->postingBackendUser ?? 0) > 0
+                    ? $this->access->storedPostingUserProblem($connection->postingBackendUser, $site->getIdentifier()) : '',
             ];
             if ($connection !== null) {
                 $visibleConnections[] = $connection->uid;
@@ -98,6 +103,8 @@ final class ConnectionController
             'users' => $this->access->postingUserCandidates(),
             'deliveryLog' => $this->deliveryLog($visibleConnections),
             'siteDetails' => $this->environment->summary(4000),
+            'settingsProblem' => $this->settings->problem,
+            'pollingOnly' => $this->settings->pollingOnly,
         ]);
         return $view->renderResponse('Connection/Index');
     }

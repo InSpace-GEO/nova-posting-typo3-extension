@@ -7,6 +7,7 @@ namespace InSpace\NovaPublishing\Delivery;
 use TYPO3\HtmlSanitizer\Behavior;
 use TYPO3\HtmlSanitizer\Behavior\Attr\UriAttrValueBuilder;
 use TYPO3\HtmlSanitizer\Sanitizer;
+use TYPO3\HtmlSanitizer\Serializer\Rules;
 use TYPO3\HtmlSanitizer\Visitor\CommonVisitor;
 
 /**
@@ -21,6 +22,7 @@ use TYPO3\HtmlSanitizer\Visitor\CommonVisitor;
  *   save, whatever the site's RTE or frontend sanitizer settings are, and needs no web request
  *   (deliveries run in the Scheduler).
  * - Plain text: no markup at all (also none hidden in HTML entities) and no control characters.
+ * - Prefixed attributes and namespace declarations are dropped (PlainAttributesVisitor).
  */
 final class ContentSanitizer
 {
@@ -36,8 +38,10 @@ final class ContentSanitizer
 
     private static ?Sanitizer $sanitizer = null;
 
+    /** @throws NativeWriteFailed when TYPO3 ships an html-sanitizer with known XSS bypasses */
     public static function richText(string $html): string
     {
+        self::assertPatchedLibrary();
         $html = self::withoutControlCharacters($html);
         $html = (string)preg_replace('#<(' . self::DROPPED_WITH_CONTENT . ')\b.*?</\1\s*>#is', '', $html);
         // Unknown tags are unwrapped (their text stays); the sanitizer below is what enforces the allowlist.
@@ -49,10 +53,38 @@ final class ContentSanitizer
     public static function plainText(string $value): string
     {
         // A space after block ends, so "<p>a</p><p>b</p>" reads "a b".
-        $text = strip_tags((string)preg_replace('#</(p|h[1-6]|li|div|blockquote)>|<br\s*/?>#i', '$0 ', $value));
-        // Decoding can reveal markup that was entity-encoded ("&lt;script&gt;"): strip again.
-        $text = strip_tags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $text = self::withoutTags((string)preg_replace('#</(p|h[1-6]|li|div|blockquote)>|<br\s*/?>#i', '$0 ', $value));
+        // Decoding can reveal markup that was entity-encoded ("&lt;script&gt;"): remove that too.
+        $text = self::withoutTags(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         return trim((string)preg_replace('/[ \t]{2,}/', ' ', self::withoutControlCharacters($text)));
+    }
+
+    /** Removes what looks like a tag or comment, but keeps a plain "<" ("Kinder <6 Jahre", "a < b"), which strip_tags would cut off. */
+    private static function withoutTags(string $text): string
+    {
+        return (string)preg_replace(['#<!--.*?(-->|$)#s', '#<[a-z/!?][^>]*(>|$)#i'], '', $text);
+    }
+
+    /**
+     * html-sanitizer before 2.3.2 has known XSS bypasses (CVE-2026-47344, CVE-2026-47345). Composer
+     * installs require ^2.4, but a classic (ZIP) install uses the copy TYPO3 ships, which is older
+     * before TYPO3 13.4.31 and 14.3.3. 2.3.2 is the first version with its own namespaceAttrs().
+     *
+     * @throws NativeWriteFailed
+     */
+    public static function assertPatchedLibrary(): void
+    {
+        if (!self::isPatchedLibrary()) {
+            throw new NativeWriteFailed('sanitizer_outdated', 'This TYPO3 ships typo3/html-sanitizer older than 2.3.2, which has known XSS bypasses. Update TYPO3 to 13.4.31 / 14.3.3 or newer; NOVA content is not saved until then.');
+        }
+    }
+
+    public static function isPatchedLibrary(): bool
+    {
+        if (!method_exists(Rules::class, 'namespaceAttrs')) {
+            return false;
+        }
+        return (new \ReflectionMethod(Rules::class, 'namespaceAttrs'))->getDeclaringClass()->getName() === Rules::class;
     }
 
     private static function withoutControlCharacters(string $value): string
@@ -91,6 +123,6 @@ final class ContentSanitizer
             ->withFlags(Behavior::REMOVE_UNEXPECTED_CHILDREN)
             ->withName('nova-delivery')
             ->withTags(...array_values($tags));
-        return new Sanitizer($behavior, new CommonVisitor($behavior));
+        return new Sanitizer($behavior, new PlainAttributesVisitor(), new CommonVisitor($behavior));
     }
 }

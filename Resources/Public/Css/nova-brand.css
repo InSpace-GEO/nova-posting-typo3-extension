@@ -44,6 +44,7 @@
 .nova-header__brand { display: flex; align-items: center; gap: 12px; }
 .nova-muted { color: var(--nova-muted); }
 .nova-help { color: var(--nova-muted); font-size: 14px; margin: 4px 0 0; }
+.nova-help--error { color: #b42318; font-weight: 600; }
 .nova-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nova-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 16px; }
 .nova-steps li { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--nova-border); background: var(--nova-white); color: var(--nova-muted); font-size: 14px; }
